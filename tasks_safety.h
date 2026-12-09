@@ -1,5 +1,6 @@
 #include "plant_config.h"
 #include "ring_buffer.h"
+#include "platform_time.h"
 
 extern RingBuffer_t g_historyBuffer;
 
@@ -7,15 +8,12 @@ extern RingBuffer_t g_historyBuffer;
 void vTaskAlarmHandler(void *pvParameters)
 {
     (void)pvParameters;
-    LARGE_INTEGER freq, handleTime;
-    QueryPerformanceFrequency(&freq);
-
     for (;;)
     {
         if (xSemaphoreTake(xAlarmSem, portMAX_DELAY) == pdTRUE)
         {
-            QueryPerformanceCounter(&handleTime);
-            double latencyMs = (double)(handleTime.QuadPart - g_alarmTriggerTime.QuadPart) * 1000.0 / (double)freq.QuadPart;
+            uint64_t handleTimeUs = platform_time_us();
+            double latencyMs = (double)(handleTimeUs - g_alarmTriggerTimeUs) / 1000.0;
 
             float currentTemp = 0.0f;
             float currentPress = 0.0f;
@@ -133,11 +131,9 @@ void vTaskOperatorUI(void *pvParameters)
 
     for (;;)
     {
-        int key = g_lastKeyPressed;
+        int key = atomic_exchange(&g_lastKeyPressed, 0);
         if (key != 0)
         {
-            g_lastKeyPressed = 0;
-
             switch (key)
             {
                 case 'c':

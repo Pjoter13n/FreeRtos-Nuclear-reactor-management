@@ -38,12 +38,12 @@ PlantState_t g_plantState = {
 };
 
 SystemStats_t g_stats            = {0};
-LARGE_INTEGER g_alarmTriggerTime = {0};
+uint64_t g_alarmTriggerTimeUs    = 0;
 
 volatile bool g_verboseLogging    = true;
 volatile bool g_cpuOverloadMode   = false;
 volatile bool g_sensorFreezeFault = false;
-volatile int  g_lastKeyPressed    = 0;
+atomic_int    g_lastKeyPressed    = 0;
 
 void safe_printf(const char *format, ...)
 {
@@ -123,5 +123,5 @@ void main_blinky(void)
 
 void vBlinkyKeyboardInterruptHandler(int xKeyPressed)
 {
-    g_lastKeyPressed = xKeyPressed;
+    atomic_store(&g_lastKeyPressed, xKeyPressed);
 }

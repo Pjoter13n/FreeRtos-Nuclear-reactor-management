@@ -39,12 +39,17 @@
  *----------------------------------------------------------*/
 
 #define configUSE_PREEMPTION					1
+#if defined(FREERTOS_LINUX)
+#define configUSE_PORT_OPTIMISED_TASK_SELECTION	0
+#define configMINIMAL_STACK_SIZE				( ( unsigned short ) 1024 )
+#else
 #define configUSE_PORT_OPTIMISED_TASK_SELECTION	1
+#define configMINIMAL_STACK_SIZE				( ( unsigned short ) 70 )
+#endif
 #define configUSE_IDLE_HOOK						1
 #define configUSE_TICK_HOOK						1
 #define configUSE_DAEMON_TASK_STARTUP_HOOK		1
-#define configTICK_RATE_HZ						( 1000 ) /* In this non-real time simulated environment the tick frequency has to be at least a multiple of the Win32 tick frequency, and therefore very slow. */
-#define configMINIMAL_STACK_SIZE				( ( unsigned short ) 70 ) /* In this simulated case, the stack only has to hold one small structure as the real stack is part of the win32 thread. */
+#define configTICK_RATE_HZ						( 1000 )
 #define configTOTAL_HEAP_SIZE					( ( size_t ) ( 100 * 1024 ) )
 #define configMAX_TASK_NAME_LEN					( 12 )
 #define configUSE_TRACE_FACILITY				1
@@ -82,9 +87,13 @@ configMAX_PRIORITIES - 1. */
 /* Run time stats gathering configuration options. */
 unsigned long ulGetRunTimeCounterValue( void ); /* Prototype of function that returns run time counter. */
 void vConfigureTimerForRunTimeStats( void );	/* Prototype of function that initialises the run time counter. */
+#if defined(FREERTOS_LINUX)
+#define configGENERATE_RUN_TIME_STATS			0
+#else
 #define configGENERATE_RUN_TIME_STATS			1
 #define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS() vConfigureTimerForRunTimeStats()
 #define portGET_RUN_TIME_COUNTER_VALUE() ulGetRunTimeCounterValue()
+#endif
 
 /* Co-routine related configuration options. */
 #define configUSE_CO_ROUTINES 					0
@@ -163,8 +172,10 @@ used with multiple project configurations.  If it is
 
 	#define configUSE_MALLOC_FAILED_HOOK			1
 
-	/* Include the FreeRTOS+Trace FreeRTOS trace macro definitions. */
-	#include "trcRecorder.h"
+	#if !defined(FREERTOS_LINUX)
+		/* Include the FreeRTOS+Trace FreeRTOS trace macro definitions. */
+		#include "trcRecorder.h"
+	#endif
 #endif
 
 

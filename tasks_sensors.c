@@ -1,5 +1,6 @@
 #include "plant_config.h"
 #include "ring_buffer.h"
+#include "platform_time.h"
 
 RingBuffer_t g_historyBuffer;
 
@@ -10,19 +11,17 @@ void vTaskSensors(void *pvParameters)
     TickType_t xLastWakeTime = xTaskGetTickCount();
 
     /* Zmienne do pomiaru jittera (Zadanie dodatkowe E2) */
-    LARGE_INTEGER freq, prevTime, currTime;
-    QueryPerformanceFrequency(&freq);
-    QueryPerformanceCounter(&prevTime);
+    uint64_t prevTimeUs = platform_time_us();
     double jitterSumMs = 0.0;
     uint32_t jitterSamples = 0;
 
     for (;;)
     {
         /* Pomiar rzeczywistego okresu wykonania (E2) */
-        QueryPerformanceCounter(&currTime);
+        uint64_t currTimeUs = platform_time_us();
         if (sampleCounter > 0)
         {
-            double actualPeriodMs = (double)(currTime.QuadPart - prevTime.QuadPart) * 1000.0 / (double)freq.QuadPart;
+            double actualPeriodMs = (double)(currTimeUs - prevTimeUs) / 1000.0;
             double jitterMs = fabs(actualPeriodMs - (double)SENSORS_PERIOD_MS);
 
             jitterSumMs += jitterMs;
@@ -33,7 +32,7 @@ void vTaskSensors(void *pvParameters)
                 g_stats.maxJitterMs = jitterMs;
             }
         }
-        prevTime = currTime;
+        prevTimeUs = currTimeUs;
 
         /* Symulacja zawieszenia czujników (do przetestowania Watchdoga F9) */
         if (g_sensorFreezeFault)
@@ -228,7 +227,7 @@ void vTaskSensors(void *pvParameters)
 
         if (triggerAlarm && xAlarmSem != NULL)
         {
-            QueryPerformanceCounter(&g_alarmTriggerTime);
+            g_alarmTriggerTimeUs = platform_time_us();
             xSemaphoreGive(xAlarmSem);
         }
 

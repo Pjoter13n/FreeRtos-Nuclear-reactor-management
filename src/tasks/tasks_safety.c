@@ -1,5 +1,6 @@
 #include "plant_config.h"
-#include "ring_buffer.h"
+#include "../utils/ring_buffer.h"
+#include "../platform/platform_time.h"
 
 extern RingBuffer_t g_historyBuffer;
 
@@ -7,15 +8,12 @@ extern RingBuffer_t g_historyBuffer;
 void vTaskAlarmHandler(void *pvParameters)
 {
     (void)pvParameters;
-    LARGE_INTEGER freq, handleTime;
-    QueryPerformanceFrequency(&freq);
-
     for (;;)
     {
         if (xSemaphoreTake(xAlarmSem, portMAX_DELAY) == pdTRUE)
         {
-            QueryPerformanceCounter(&handleTime);
-            double latencyMs = (double)(handleTime.QuadPart - g_alarmTriggerTime.QuadPart) * 1000.0 / (double)freq.QuadPart;
+            uint64_t handleTimeUs = platform_time_us();
+            double latencyMs = (double)(handleTimeUs - g_alarmTriggerTimeUs) / 1000.0;
 
             float currentTemp = 0.0f;
             float currentPress = 0.0f;
@@ -23,10 +21,10 @@ void vTaskAlarmHandler(void *pvParameters)
             if (xSemaphoreTake(xPlantStateMutex, pdMS_TO_TICKS(50)) == pdTRUE)
             {
                 g_plantState.turbineState = DEVICE_OFF;
-                g_plantState.genState     = DEVICE_OFF;
-                g_plantState.genPowerMW   = 0.0f;
-                currentTemp               = g_plantState.coreTemp;
-                currentPress              = g_plantState.primaryPressure;
+                g_plantState.genState = DEVICE_OFF;
+                g_plantState.genPowerMW = 0.0f;
+                currentTemp = g_plantState.coreTemp;
+                currentPress = g_plantState.primaryPressure;
                 xSemaphoreGive(xPlantStateMutex);
             }
 
@@ -133,87 +131,97 @@ void vTaskOperatorUI(void *pvParameters)
 
     for (;;)
     {
-        int key = g_lastKeyPressed;
+        int key = atomic_exchange(&g_lastKeyPressed, 0);
         if (key != 0)
         {
-            g_lastKeyPressed = 0;
-
             switch (key)
             {
-                case 'c':
-                case 'C':
-                    if (xSemaphoreTake(xPlantStateMutex, pdMS_TO_TICKS(50)) == pdTRUE)
+            case 'c':
+            case 'C':
+                if (xSemaphoreTake(xPlantStateMutex, pdMS_TO_TICKS(50)) == pdTRUE)
+                {
+                    g_plantState.coolingState = (g_plantState.coolingState == DEVICE_ON) ? DEVICE_OFF : DEVICE_ON;
+                    DeviceState_t newState = g_plantState.coolingState;
+                    xSemaphoreGive(xPlantStateMutex);
+                    safe_printf("\n>>> [OPERATOR] Uklad chlodzenia: %s <<<\n\n",
+                                newState ? "ON (Chlodzenie aktywne)" : "OFF (UWAGA: Wzrost temperatury!)");
+                }
+                break;
+
+            case 'x':
+            case 'X':
+                if (xSemaphoreTake(xPlantStateMutex, pdMS_TO_TICKS(50)) == pdTRUE)
+                {
+                    g_plantState.xenonPhase = 1;
+                    g_plantState.xenonTimerTicks = 0;
+                    g_plantState.alarmActive = false;
+                    xSemaphoreGive(xPlantStateMutex);
+                    safe_printf("\n>>> [TEST CZARNOBYL - X] Rozpoczeto zatrucie ksenonowe rdzenia (spadek mocy -> skok)! <<<\n\n");
+                }
+                break;
+
+            case 'r':
+            case 'R':
+                if (xSemaphoreTake(xPlantStateMutex, pdMS_TO_TICKS(50)) == pdTRUE)
+                {
+                    if (!g_plantState.alarmActive)
                     {
-                        g_plantState.coolingState = (g_plantState.coolingState == DEVICE_ON) ? DEVICE_OFF : DEVICE_ON;
-                        DeviceState_t newState = g_plantState.coolingState;
-                        xSemaphoreGive(xPlantStateMutex);
-                        safe_printf("\n>>> [OPERATOR] Uklad chlodzenia: %s <<<\n\n",
-                                    newState ? "ON (Chlodzenie aktywne)" : "OFF (UWAGA: Wzrost temperatury!)");
+                        safe_printf("\n>>> [OPERATOR] Brak aktywnego alarmu do zresetowania. <<<\n\n");
                     }
-                    break;
-
-                case 'r':
-                case 'R':
-                    if (xSemaphoreTake(xPlantStateMutex, pdMS_TO_TICKS(50)) == pdTRUE)
+                    else if (g_plantState.coreTemp < TEMP_ALARM_THRESHOLD &&
+                             g_plantState.primaryPressure < PRESS_ALARM_THRESHOLD)
                     {
-                        if (!g_plantState.alarmActive)
-                        {
-                            safe_printf("\n>>> [OPERATOR] Brak aktywnego alarmu do zresetowania. <<<\n\n");
-                        }
-                        else if (g_plantState.coreTemp < TEMP_ALARM_THRESHOLD &&
-                                 g_plantState.primaryPressure < PRESS_ALARM_THRESHOLD)
-                        {
-                            g_plantState.alarmActive  = false;
-                            g_plantState.turbineState = DEVICE_ON;
-                            g_plantState.genState     = DEVICE_ON;
-                            safe_printf("\n>>> [OPERATOR] Reset SCRAM! Turbina i Generator -> ON (rozpedzanie) <<<\n\n");
-                        }
-                        else
-                        {
-                            safe_printf("\n>>> [OPERATOR ODMOWA] Temp (%.1f C) nadal za wysoka! Wlacz chlodzenie [c]. <<<\n\n",
-                                        g_plantState.coreTemp);
-                        }
-                        xSemaphoreGive(xPlantStateMutex);
+                        g_plantState.alarmActive = false;
+                        g_plantState.turbineState = DEVICE_ON;
+                        g_plantState.genState = DEVICE_ON;
+                        safe_printf("\n>>> [OPERATOR] Reset SCRAM! Turbina i Generator -> ON (rozpedzanie) <<<\n\n");
                     }
-                    break;
-
-                case 'h':
-                case 'H':
-                    if (xSemaphoreTake(xHistoryMutex, pdMS_TO_TICKS(50)) == pdTRUE)
+                    else
                     {
-                        RingBuffer_PrintAll(&g_historyBuffer);
-                        xSemaphoreGive(xHistoryMutex);
+                        safe_printf("\n>>> [OPERATOR ODMOWA] Temp (%.1f C) nadal za wysoka! Wlacz chlodzenie [c]. <<<\n\n",
+                                    g_plantState.coreTemp);
                     }
-                    break;
+                    xSemaphoreGive(xPlantStateMutex);
+                }
+                break;
 
-                case 's':
-                case 'S':
-                    print_full_system_status();
-                    break;
+            case 'h':
+            case 'H':
+                if (xSemaphoreTake(xHistoryMutex, pdMS_TO_TICKS(50)) == pdTRUE)
+                {
+                    RingBuffer_PrintAll(&g_historyBuffer);
+                    xSemaphoreGive(xHistoryMutex);
+                }
+                break;
 
-                case 'm':
-                case 'M':
-                    g_verboseLogging = !g_verboseLogging;
-                    safe_printf("\n>>> [OPERATOR] Ciagle logowanie: %s <<<\n\n",
-                                g_verboseLogging ? "WLACZONE" : "WYCISZONE");
-                    break;
+            case 's':
+            case 'S':
+                print_full_system_status();
+                break;
 
-                case 'l':
-                case 'L':
-                    g_cpuOverloadMode = !g_cpuOverloadMode;
-                    safe_printf("\n>>> [EKSPERYMENT B] Tryb sztucznego obciazenia CPU: %s <<<\n\n",
-                                g_cpuOverloadMode ? "WLACZONY" : "WYLACZONY");
-                    break;
+            case 'm':
+            case 'M':
+                g_verboseLogging = !g_verboseLogging;
+                safe_printf("\n>>> [OPERATOR] Ciagle logowanie: %s <<<\n\n",
+                            g_verboseLogging ? "WLACZONE" : "WYCISZONE");
+                break;
 
-                case 'f':
-                case 'F':
-                    g_sensorFreezeFault = !g_sensorFreezeFault;
-                    safe_printf("\n>>> [TEST WATCHDOG F9] Symulacja zawieszenia czujnikow: %s <<<\n\n",
-                                g_sensorFreezeFault ? "AWARIA (brak probek)" : "NAPRAWIONO");
-                    break;
+            case 'l':
+            case 'L':
+                g_cpuOverloadMode = !g_cpuOverloadMode;
+                safe_printf("\n>>> [EKSPERYMENT B] Tryb sztucznego obciazenia CPU: %s <<<\n\n",
+                            g_cpuOverloadMode ? "WLACZONY" : "WYLACZONY");
+                break;
 
-                default:
-                    break;
+            case 'f':
+            case 'F':
+                g_sensorFreezeFault = !g_sensorFreezeFault;
+                safe_printf("\n>>> [TEST WATCHDOG F9] Symulacja zawieszenia czujnikow: %s <<<\n\n",
+                            g_sensorFreezeFault ? "AWARIA (brak probek)" : "NAPRAWIONO");
+                break;
+
+            default:
+                break;
             }
         }
 

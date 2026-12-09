@@ -1,0 +1,43 @@
+{
+    "name": "FreeRTOS POSIX",
+    "build": {
+        "dockerfile": "../build/freertos-container/Dockerfile",
+        "context": "../build/freertos-container",
+        "args": {
+            "FREERTOS_KERNEL_REF": "main",
+            "FREERTOS_TRACE_REF": "main"
+        }
+    },
+    "workspaceFolder": "/workspace",
+    "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind,consistency=cached",
+    "runArgs": [
+        "--cap-add=SYS_PTRACE",
+        "--security-opt",
+        "seccomp=unconfined"
+    ],
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "ms-vscode.cpptools",
+                "ms-vscode.makefile-tools"
+            ],
+            "settings": {
+                "C_Cpp.default.compilerPath": "/usr/bin/gcc",
+                "C_Cpp.default.includePath": [
+                    "${workspaceFolder}/config",
+                    "${workspaceFolder}/src/**",
+                    "/opt/FreeRTOS-Kernel/include",
+                    "/opt/FreeRTOS-Kernel/portable/ThirdParty/GCC/Posix",
+                    "/opt/FreeRTOS-Kernel/portable/ThirdParty/GCC/Posix/utils",
+                    "/opt/FreeRTOS-Plus-Trace/include",
+                    "/opt/FreeRTOS-Plus-Trace/kernelports/FreeRTOS/include",
+                    "${workspaceFolder}/Trace_Recorder_Configuration"
+                ],
+                "C_Cpp.default.defines": [
+                    "FREERTOS_LINUX",
+                    "projCOVERAGE_TEST=0"
+                ]
+            }
+        }
+    }
+}

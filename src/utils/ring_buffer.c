@@ -1,8 +1,8 @@
-#include "ring_buffer.h"
+#include "../utils/ring_buffer.h"
 
 void RingBuffer_Init(RingBuffer_t *rb)
 {
-    rb->head  = 0;
+    rb->head = 0;
     rb->count = 0;
 }
 

@@ -1,6 +1,6 @@
 #include <stdarg.h>
 #include "plant_config.h"
-#include "ring_buffer.h"
+#include "../utils/ring_buffer.h"
 
 extern void vTaskSensors(void *pvParameters);
 extern void vTaskDataLogger(void *pvParameters);
@@ -10,40 +10,39 @@ extern void vTaskOperatorUI(void *pvParameters);
 extern void prvSupervisorTimerCallback(TimerHandle_t xTimer);
 extern RingBuffer_t g_historyBuffer;
 
-SemaphoreHandle_t xConsoleMutex    = NULL;
+SemaphoreHandle_t xConsoleMutex = NULL;
 SemaphoreHandle_t xPlantStateMutex = NULL;
-SemaphoreHandle_t xHistoryMutex    = NULL;
-SemaphoreHandle_t xAlarmSem        = NULL;
-SemaphoreHandle_t xWatchdogSem     = NULL;
-QueueHandle_t     xMeasQueue       = NULL;
-TimerHandle_t     xSupervisorTimer = NULL;
+SemaphoreHandle_t xHistoryMutex = NULL;
+SemaphoreHandle_t xAlarmSem = NULL;
+SemaphoreHandle_t xWatchdogSem = NULL;
+QueueHandle_t xMeasQueue = NULL;
+TimerHandle_t xSupervisorTimer = NULL;
 
-static TaskHandle_t xSensorsHandle  = NULL;
-static TaskHandle_t xLoggerHandle   = NULL;
-static TaskHandle_t xAlarmHandle    = NULL;
+static TaskHandle_t xSensorsHandle = NULL;
+static TaskHandle_t xLoggerHandle = NULL;
+static TaskHandle_t xAlarmHandle = NULL;
 static TaskHandle_t xWatchdogHandle = NULL;
-static TaskHandle_t xUIHandle       = NULL;
+static TaskHandle_t xUIHandle = NULL;
 
 PlantState_t g_plantState = {
-    .coreTemp        = 298.0f,
+    .coreTemp = 298.0f,
     .primaryPressure = 15.36f,
-    .coolantFlow     = 100.0f,
-    .turbineRpm      = 3000.0f,
-    .genPowerMW      = 1000.0f,
-    .coolingState    = DEVICE_ON,
-    .turbineState    = DEVICE_ON,
-    .genState        = DEVICE_ON,
-    .warningActive   = false,
-    .alarmActive     = false
-};
+    .coolantFlow = 100.0f,
+    .turbineRpm = 3000.0f,
+    .genPowerMW = 1000.0f,
+    .coolingState = DEVICE_ON,
+    .turbineState = DEVICE_ON,
+    .genState = DEVICE_ON,
+    .warningActive = false,
+    .alarmActive = false};
 
-SystemStats_t g_stats            = {0};
-LARGE_INTEGER g_alarmTriggerTime = {0};
+SystemStats_t g_stats = {0};
+uint64_t g_alarmTriggerTimeUs = 0;
 
-volatile bool g_verboseLogging    = true;
-volatile bool g_cpuOverloadMode   = false;
+volatile bool g_verboseLogging = true;
+volatile bool g_cpuOverloadMode = false;
 volatile bool g_sensorFreezeFault = false;
-volatile int  g_lastKeyPressed    = 0;
+atomic_int g_lastKeyPressed = 0;
 
 void safe_printf(const char *format, ...)
 {
@@ -78,39 +77,40 @@ void main_blinky(void)
 
     RingBuffer_Init(&g_historyBuffer);
 
-    xConsoleMutex    = xSemaphoreCreateMutex();
+    xConsoleMutex = xSemaphoreCreateMutex();
     xPlantStateMutex = xSemaphoreCreateMutex();
-    xHistoryMutex    = xSemaphoreCreateMutex();
-    xAlarmSem        = xSemaphoreCreateBinary();
-    xWatchdogSem     = xSemaphoreCreateBinary();
-    xMeasQueue       = xQueueCreate(MEAS_QUEUE_LENGTH, sizeof(Measurement_t));
+    xHistoryMutex = xSemaphoreCreateMutex();
+    xAlarmSem = xSemaphoreCreateBinary();
+    xWatchdogSem = xSemaphoreCreateBinary();
+    xMeasQueue = xQueueCreate(MEAS_QUEUE_LENGTH, sizeof(Measurement_t));
 
     xSupervisorTimer = xTimerCreate(
         "SupervisorTimer",
         pdMS_TO_TICKS(WATCHDOG_PERIOD_MS),
         pdTRUE,
         NULL,
-        prvSupervisorTimerCallback
-    );
+        prvSupervisorTimerCallback);
 
-    BaseType_t s1 = xTaskCreate(vTaskAlarmHandler,       "Alarm",    configMINIMAL_STACK_SIZE * 2, NULL, 5, &xAlarmHandle);
-    BaseType_t s2 = xTaskCreate(vTaskSensors,            "Sensors",  configMINIMAL_STACK_SIZE * 2, NULL, 4, &xSensorsHandle);
-    BaseType_t s3 = xTaskCreate(vTaskDataLogger,         "Logger",   configMINIMAL_STACK_SIZE * 2, NULL, 3, &xLoggerHandle);
+    BaseType_t s1 = xTaskCreate(vTaskAlarmHandler, "Alarm", configMINIMAL_STACK_SIZE * 2, NULL, 5, &xAlarmHandle);
+    BaseType_t s2 = xTaskCreate(vTaskSensors, "Sensors", configMINIMAL_STACK_SIZE * 2, NULL, 4, &xSensorsHandle);
+    BaseType_t s3 = xTaskCreate(vTaskDataLogger, "Logger", configMINIMAL_STACK_SIZE * 2, NULL, 3, &xLoggerHandle);
     BaseType_t s4 = xTaskCreate(vTaskWatchdogSupervisor, "Watchdog", configMINIMAL_STACK_SIZE * 2, NULL, 2, &xWatchdogHandle);
-    BaseType_t s5 = xTaskCreate(vTaskOperatorUI,         "OpUI",     configMINIMAL_STACK_SIZE * 2, NULL, 1, &xUIHandle);
+    BaseType_t s5 = xTaskCreate(vTaskOperatorUI, "OpUI", configMINIMAL_STACK_SIZE * 2, NULL, 1, &xUIHandle);
 
     if (!xConsoleMutex || !xPlantStateMutex || !xHistoryMutex || !xAlarmSem || !xWatchdogSem ||
         !xMeasQueue || !xSupervisorTimer ||
         s1 != pdPASS || s2 != pdPASS || s3 != pdPASS || s4 != pdPASS || s5 != pdPASS)
     {
         printf("[CRITICAL ERROR] Nie udalo sie zaalokowac zasobow FreeRTOS! Zatrzymanie systemu.\n");
-        for (;;);
+        for (;;)
+            ;
     }
 
     if (xTimerStart(xSupervisorTimer, 0) != pdPASS)
     {
         printf("[CRITICAL ERROR] Nie udalo sie uruchomic timera programowego!\n");
-        for (;;);
+        for (;;)
+            ;
     }
 
     print_heap_stats("PO INICJALIZACJI");
@@ -118,10 +118,11 @@ void main_blinky(void)
 
     vTaskStartScheduler();
 
-    for (;;);
+    for (;;)
+        ;
 }
 
 void vBlinkyKeyboardInterruptHandler(int xKeyPressed)
 {
-    g_lastKeyPressed = xKeyPressed;
+    atomic_store(&g_lastKeyPressed, xKeyPressed);
 }

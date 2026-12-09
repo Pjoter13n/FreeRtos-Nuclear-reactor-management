@@ -6,7 +6,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <math.h>
-#include <windows.h>
+#include <stdatomic.h>
 #include "FreeRTOS.h"
 #include "task.h"
 #include "semphr.h"
@@ -87,12 +87,12 @@ extern TimerHandle_t     xSupervisorTimer;
 
 extern PlantState_t      g_plantState;
 extern SystemStats_t     g_stats;
-extern LARGE_INTEGER     g_alarmTriggerTime;
+extern uint64_t          g_alarmTriggerTimeUs;
 
 extern volatile bool     g_verboseLogging;
 extern volatile bool     g_cpuOverloadMode;
 extern volatile bool     g_sensorFreezeFault;
-extern volatile int      g_lastKeyPressed;
+extern atomic_int        g_lastKeyPressed;
 
 /* Funkcje współdzielone */
 void safe_printf(const char *format, ...);

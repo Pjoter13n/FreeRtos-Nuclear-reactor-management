@@ -115,7 +115,7 @@ MAIN_BUILD_DIR := $(BUILD_DIR)/main
 ## Main includes
 
 ## Main sources
-MAIN_SOURCES += $(wildcard $(MAIN_DIR)/*.c)
+MAIN_SOURCES += $(filter-out $(MAIN_DIR)/main_linux.c, $(wildcard $(MAIN_DIR)/*.c))
 
 ## Main objects
 MAIN_SOURCES_NAMES :=$(notdir $(MAIN_SOURCES))

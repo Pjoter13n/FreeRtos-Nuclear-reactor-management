@@ -1,6 +1,6 @@
 #include "plant_config.h"
-#include "ring_buffer.h"
-#include "platform_time.h"
+#include "../utils/ring_buffer.h"
+#include "../platform/platform_time.h"
 
 RingBuffer_t g_historyBuffer;
 
@@ -44,7 +44,7 @@ void vTaskSensors(void *pvParameters)
         sampleCounter++;
         Measurement_t meas = {0};
         bool triggerWarning = false;
-        bool triggerAlarm   = false;
+        bool triggerAlarm = false;
         float snapTemp = 0.0f, snapPress = 0.0f, snapFlow = 0.0f;
 
         if (xSemaphoreTake(xPlantStateMutex, pdMS_TO_TICKS(50)) == pdTRUE)
@@ -91,9 +91,9 @@ void vTaskSensors(void *pvParameters)
                 /* OSTATNIA CHWILA PRZED EKSPLOZJĄ (356 C < 360 C): Wchodzi awaryjny SCRAM + ECCS! */
                 if (g_plantState.coreTemp >= 356.0f)
                 {
-                    g_plantState.alarmActive  = true;
+                    g_plantState.alarmActive = true;
                     g_plantState.coolingState = DEVICE_ON; // Awaryjne zalanie rdzenia (ECCS)
-                    g_plantState.xenonPhase   = 3;
+                    g_plantState.xenonPhase = 3;
                     triggerAlarm = true;
                     safe_printf("\n>>> [ECCS RATUNEK] Temp %.1f C (granica eksplozji 360 C)! Wtrysk awaryjnego chlodzenia! <<<\n",
                                 g_plantState.coreTemp);
@@ -112,7 +112,7 @@ void vTaskSensors(void *pvParameters)
 
                 if (g_plantState.coreTemp <= 298.0f)
                 {
-                    g_plantState.coreTemp   = 298.0f;
+                    g_plantState.coreTemp = 298.0f;
                     g_plantState.xenonPhase = 0;
                     safe_printf("\n>>> [RDZEN BEZPIECZNY] Rdzen ostudzony do 298 C. Mozesz zresetowac SCRAM klawiszem [r]. <<<\n\n");
                 }
@@ -199,17 +199,17 @@ void vTaskSensors(void *pvParameters)
                 triggerAlarm = true;
             }
 
-            snapTemp        = g_plantState.coreTemp;
-            snapPress       = g_plantState.primaryPressure;
-            snapFlow        = g_plantState.coolantFlow;
+            snapTemp = g_plantState.coreTemp;
+            snapPress = g_plantState.primaryPressure;
+            snapFlow = g_plantState.coolantFlow;
 
-            meas.sampleId   = sampleCounter;
-            meas.temp       = g_plantState.coreTemp;
-            meas.pressure   = g_plantState.primaryPressure;
-            meas.flow       = g_plantState.coolantFlow;
+            meas.sampleId = sampleCounter;
+            meas.temp = g_plantState.coreTemp;
+            meas.pressure = g_plantState.primaryPressure;
+            meas.flow = g_plantState.coolantFlow;
             meas.turbineRpm = g_plantState.turbineRpm;
             meas.genPowerMW = g_plantState.genPowerMW;
-            meas.timestamp  = xTaskGetTickCount();
+            meas.timestamp = xTaskGetTickCount();
 
             xSemaphoreGive(xPlantStateMutex);
         }

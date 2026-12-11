@@ -10,14 +10,14 @@ void vTaskSensors(void *pvParameters)
     uint32_t sampleCounter = 0;
     TickType_t xLastWakeTime = xTaskGetTickCount();
 
-    /* Zmienne do pomiaru jittera (Zadanie dodatkowe E2) */
+
     uint64_t prevTimeUs = platform_time_us();
     double jitterSumMs = 0.0;
     uint32_t jitterSamples = 0;
 
     for (;;)
     {
-        /* Pomiar rzeczywistego okresu wykonania (E2) */
+     
         uint64_t currTimeUs = platform_time_us();
         if (sampleCounter > 0)
         {
@@ -34,7 +34,7 @@ void vTaskSensors(void *pvParameters)
         }
         prevTimeUs = currTimeUs;
 
-        /* Symulacja zawieszenia czujników (do przetestowania Watchdoga F9) */
+    
         if (g_sensorFreezeFault)
         {
             vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(SENSORS_PERIOD_MS));
@@ -51,15 +51,15 @@ void vTaskSensors(void *pvParameters)
         {
             float noise = ((rand() % 21) - 10) * 0.05f;
 
-            /* 1. Obieg pierwotny: temperatura, przepływ i ciśnienie */
+           
             if (g_plantState.xenonPhase == 1)
             {
-                /* FAZA 1 [x] (~8 sekund = 40 próbek): Powolne zatrucie ksenonowe (Xe-135) */
+                
                 g_plantState.xenonTimerTicks++;
                 if (g_plantState.coreTemp > 245.0f)
                     g_plantState.coreTemp -= 1.3f;
 
-                /* Stopniowy spadek przepływu pomp obiegowych */
+            
                 if (g_plantState.coolantFlow > 55.0f)
                     g_plantState.coolantFlow -= 1.1f;
 
@@ -72,7 +72,7 @@ void vTaskSensors(void *pvParameters)
                                 g_plantState.coreTemp);
                 }
 
-                /* Po 8 sekundach ksenon zostaje wypalony -> zaczyna się skok reaktywności */
+          
                 if (g_plantState.xenonTimerTicks >= 40)
                 {
                     g_plantState.xenonPhase = 2;
@@ -81,18 +81,18 @@ void vTaskSensors(void *pvParameters)
             }
             else if (g_plantState.xenonPhase == 2)
             {
-                /* FAZA 2 [x] (~6 sekund): Narastający wzrost temperatury i ciśnienia pod próg 360 C */
+              
                 if (g_plantState.coolantFlow > 18.0f)
                     g_plantState.coolantFlow -= 1.5f;
 
                 g_plantState.coreTemp += 3.8f + noise;
                 g_plantState.primaryPressure = 11.2f + (g_plantState.coreTemp * 0.021f);
 
-                /* OSTATNIA CHWILA PRZED EKSPLOZJĄ (356 C < 360 C): Wchodzi awaryjny SCRAM + ECCS! */
+          
                 if (g_plantState.coreTemp >= 356.0f)
                 {
                     g_plantState.alarmActive = true;
-                    g_plantState.coolingState = DEVICE_ON; // Awaryjne zalanie rdzenia (ECCS)
+                    g_plantState.coolingState = DEVICE_ON; 
                     g_plantState.xenonPhase = 3;
                     triggerAlarm = true;
                     safe_printf("\n>>> [ECCS RATUNEK] Temp %.1f C (granica eksplozji 360 C)! Wtrysk awaryjnego chlodzenia! <<<\n",
@@ -101,7 +101,7 @@ void vTaskSensors(void *pvParameters)
             }
             else if (g_plantState.xenonPhase == 3)
             {
-                /* FAZA 3 [x] (~6-8 sekund): Stabilizacja i powolne studzenie rdzenia */
+              
                 if (g_plantState.coolantFlow < 100.0f)
                     g_plantState.coolantFlow += 8.0f;
                 if (g_plantState.coolantFlow > 100.0f)
@@ -119,7 +119,7 @@ void vTaskSensors(void *pvParameters)
             }
             else
             {
-                /* Normalna praca układu chłodzenia (coolingState ON / OFF) */
+     
                 if (g_plantState.coolingState == DEVICE_ON)
                 {
                     g_plantState.coolantFlow = 96.0f + (rand() % 5); // 96-100%
@@ -149,7 +149,7 @@ void vTaskSensors(void *pvParameters)
                 g_plantState.primaryPressure = 10.0f + (g_plantState.coreTemp * 0.018f) + (noise * 0.1f);
             }
 
-            /* 2. Obieg wtórny: Dynamika Turbiny parowej [RPM] */
+      
             if (g_plantState.turbineState == DEVICE_ON)
             {
                 float targetRpm = 3000.0f + (g_plantState.coreTemp - 298.0f) * 8.0f + (noise * 12.0f);
@@ -189,7 +189,7 @@ void vTaskSensors(void *pvParameters)
                 g_plantState.warningActive = false;
             }
 
-            /* 4B. POZIOM 2: Standardowy próg krytyczny (tylko poza fazą 2 testu ksenonowego) */
+      
             if (g_plantState.xenonPhase != 2 &&
                 (g_plantState.coreTemp >= TEMP_ALARM_THRESHOLD ||
                  g_plantState.primaryPressure >= PRESS_ALARM_THRESHOLD) &&

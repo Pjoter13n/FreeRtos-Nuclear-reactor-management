@@ -1,6 +1,6 @@
 BUILD_DIR := ./build-linux
 STUBS_DIR := $(BUILD_DIR)/stubs
-STUB_TRC_H := $(STUBS_DIR)/trcRecorder.h
+STUB_FILES := $(STUBS_DIR)/trcRecorder.h $(STUBS_DIR)/FreeRTOSConfig.h
 CC := gcc
 
 FREERTOS_KERNEL_DIR ?= $(abspath ../../Source)
@@ -17,7 +17,7 @@ FREERTOS_KERNEL_INCLUDE_DIRS := -I $(FREERTOS_KERNEL_DIR)/include \
                                 -I ./config
 
 FREERTOS_KERNEL_SOURCES := $(wildcard $(FREERTOS_KERNEL_DIR)/*.c) \
-                           $(FREERTOS_KERNEL_DIR)/portable/MemMang/heap_3.c \
+                           $(FREERTOS_KERNEL_DIR)/portable/MemMang/heap_4.c \
                            $(FREERTOS_KERNEL_DIR)/portable/ThirdParty/GCC/Posix/port.c \
                            $(FREERTOS_KERNEL_DIR)/portable/ThirdParty/GCC/Posix/utils/wait_for_event.c
 
@@ -32,15 +32,16 @@ MAIN_OBJS := $(patsubst %.c,$(MAIN_BUILD_DIR)/%.o,$(notdir $(MAIN_SOURCES)))
 $(EXE): $(MAIN_OBJS) $(FREERTOS_KERNEL_OBJS)
 	$(LD) -o $@ $^ $(LDFLAGS)
 
-$(STUB_TRC_H):
-	mkdir -p $(@D)
-	printf '#ifndef TRC_RECORDER_H\n#define TRC_RECORDER_H\n#endif\n' > $@
+$(STUB_FILES):
+	mkdir -p $(STUBS_DIR)
+	printf '#ifndef TRC_RECORDER_H\n#define TRC_RECORDER_H\n#endif\n' > $(STUBS_DIR)/trcRecorder.h
+	printf '#ifndef STUB_FREERTOS_CONFIG_H\n#define STUB_FREERTOS_CONFIG_H\n#include_next "FreeRTOSConfig.h"\n#undef configUSE_PORT_OPTIMISED_TASK_SELECTION\n#define configUSE_PORT_OPTIMISED_TASK_SELECTION 0\n#undef configMINIMAL_STACK_SIZE\n#define configMINIMAL_STACK_SIZE ( ( unsigned short ) 2048 )\n#undef configTIMER_TASK_STACK_DEPTH\n#define configTIMER_TASK_STACK_DEPTH 2048\n#undef configTOTAL_HEAP_SIZE\n#define configTOTAL_HEAP_SIZE ( ( size_t ) ( 512 * 1024 ) )\n#endif\n' > $(STUBS_DIR)/FreeRTOSConfig.h
 
-$(MAIN_OBJS): %.o: $(MAIN_SOURCES) $(STUB_TRC_H)
+$(MAIN_OBJS): %.o: $(MAIN_SOURCES) $(STUB_FILES)
 	mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(MAIN_INCLUDE_DIRS) $(FREERTOS_KERNEL_INCLUDE_DIRS) -o $@ $(filter %$(notdir $(patsubst %.o,%.c,$@)), $^)
 
-$(FREERTOS_KERNEL_OBJS): %.o: $(FREERTOS_KERNEL_SOURCES) $(STUB_TRC_H)
+$(FREERTOS_KERNEL_OBJS): %.o: $(FREERTOS_KERNEL_SOURCES) $(STUB_FILES)
 	mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(FREERTOS_KERNEL_INCLUDE_DIRS) -o $@ $(filter %$(notdir $(patsubst %.o,%.c,$@)), $^)
 

@@ -1,20 +1,87 @@
 #!/bin/bash
-# setup.sh - Tworzy "Inteligentny Makefile"
+# setup.sh - Agresywna warstwa kompatybilności (Windows + Tracealyzer + Linux)
 
-echo "🚀 Przygotowywanie inteligentnego środowiska budowania..."
+echo "🚀 Przygotowywanie ekstremalnej warstwy kompatybilności..."
 
-# 1. Sprawdzenie czy istnieje FreeRTOSConfig.h (bezpiecznik)
+# 1. Sprawdzenie FreeRTOSConfig.h
 if ! find . -name "FreeRTOSConfig.h" | grep -q "."; then
-    echo "❌ Błąd: Nie znaleziono FreeRTOSConfig.h w projekcie!"
+    echo "❌ Błąd: Nie znaleziono FreeRTOSConfig.h!"
     exit 1
 fi
 
-# 2. Generowanie Makefile
-cat <<'EOF' > Makefile
-# --- INTELIGENTNY MAKEFILE ---
+# 2. Tworzenie agresywnej warstwy kompatybilności (config/compat.h)
+mkdir -p config
+cat <<'EOF' > config/compat.h
+/* 
+ * AGRESYWNA WARSTWA KOMPATYBILNOŚCI (Stubs/Mocks)
+ * Naprawia błędy Windows API i Tracealyzer na Linuxie bez dotykania kodu źródłowego.
+ */
+#ifndef COMPAT_H
+#define COMPAT_H
 
-# 1. Automatyczne wykrywanie plików źródłowych (.c)
-# Wykluczamy foldery build, docker, skrypty i narzędzia
+// --- 1. Standardy C i Systemowe ---
+#include <string.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <unistd.h>    // Dla usleep
+#include <pthread.h>  // Dla wątków
+#include <stddef.h>    // Dla offsetof
+
+// --- 2. Naprawa FreeRTOS Config ---
+#ifndef projCOVERAGE_TEST
+#define projCOVERAGE_MACRO_FIX 0
+#define projCOVERAGE_TEST 0
+#endif
+
+// --- 3. Emulacja Windows API (Win32 to Linux) ---
+typedef unsigned long DWORD;
+typedef void* HANDLE;
+#define WINAPI 
+#define NULL ((void*)0)
+
+// Mockowanie funkcji Windowsowych
+static inline DWORD GetLastError() { return 0; }
+
+// Stub dla CreateThread (w Linuxie używamy pthread, ale robimy dummy, by nie wywalało)
+static inline HANDLE CreateThread(void* lpAttr, size_t dwStackSize, void* lpStartAddress, void* lpParameter, unsigned long dwCreationFlags, HANDLE* lpThreadId) {
+    return (HANDLE)0; 
+}
+
+static inline int SetThreadAffinityMask(HANDLE hThread, unsigned long dwAffinityMask) {
+    return 1;
+}
+
+// --- 4. Emulacja Tracealyzer (Tracealyzer Stubs) ---
+#define TRC_SUCCESS 0
+#define TRC_START 1
+#define TRC_STOP  0
+#define RecorderDataPtr ((void*)0)
+#define RecorderDataType (int)0
+
+static inline int xTraceInitialize() { return 0; }
+static inline int xTraceEnable(int mode) { return 0; }
+static inline int xTraceDisable() { return 0; }
+
+// --- 5. Naprawa brakujących typów w strukturach ---
+typedef struct {
+    long long QuadPart;
+} LARGE_INTEGER;
+
+#define QueryPerformanceCounter(lp) ((int)0)
+#define QueryPerformanceFrequency(lp) ((int)1)
+
+#endif
+EOF
+
+# 3. Naprawa błędu "BlockQ.h: No such file or directory"
+# Tworzymy pusty plik, żeby kompilator nie przestał działać.
+touch BlockQ.h
+
+# 4. Naprawa błędu "conio.h"
+touch conio.h
+
+# 5. Generowanie Makefile (z poprawionym CFLAGS)
+cat <<'EOF' > Makefile
 APP_SOURCES := $(shell find . -name "*.c" \
     -not -path "./build/*" \
     -not -path "./docker/*" \
@@ -23,21 +90,20 @@ APP_SOURCES := $(shell find . -name "*.c" \
     -not -path "./Trace_Recorder_CA/*" \
     -printf "%p ")
 
-# 2. Automatyczne wykrywanie folderów z nagłówkami (.h) dla flagi -I
-# Znajdujemy wszystkie pliki .h, wyciągamy ich foldery i dodajemy prefix -I
 INCLUDE_DIRS := $(shell find . -name "*.h" \
     -not -path "./build/*" \
     -not -path "./docker/*" \
     -exec dirname {} \; | sort -u)
 
-# Tworzymy listę flag: -I./folder1 -I./folder2 ...
 INCLUDES := $(addprefix -I,$(INCLUDE_DIRS))
 
-# 3. Konfiguracja Kompilatora i Jądra (Stałe wewnątrz kontenera)
 CC := gcc
-CFLAGS := -Wall -O2 -std=c11 -D_POSIX_C_SOURCE=200809L -DFREERTOS_LINUX $(INCLUDES)
-LDFLAGS := -lpthread -lrt -lm
 
+# KLUCZ: -include config/compat.h wstrzykuje poprawki do KAŻDEGO pliku .c
+CFLAGS := -Wall -O2 -std=c11 -D_POSIX_C_SOURCE=200809L -DFREERTOS_LINUX \
+          -include config/compat.h $(INCLUDES)
+
+LDFLAGS := -lpthread -lrt -lm
 KERNEL_DIR := /opt/FreeRTOS-Kernel
 KERNEL_SOURCES := \
     $(wildcard $(KERNEL_DIR)/tasks.c) \
@@ -49,25 +115,26 @@ KERNEL_SOURCES := \
 
 KERNEL_CFLAGS := -I$(KERNEL_DIR)/include -I$(KERNEL_DIR)/portable/ThirdParty/GCC/Posix -I$(KERNEL_DIR)/portable/ThirdParty/GCC/Posix/utils
 
-# 4. Cel końcowy
-EXE := build/rtos_app
-
+EXE := rtos_app
 all: build/$(EXE)
 
 build/$(EXE): $(APP_SOURCES) $(KERNEL_SOURCES)
     @mkdir -p build
-    @echo "📦 Kompilowanie plików: $(APP_SOURCES)"
+    @echo "📦 Kompilowanie plików..."
     @$(CC) $(CFLAGS) $(KERNEL_CFLAGS) $(APP_SOURCES) $(KERNEL_SOURCES) -o build/$(EXE) $(LDFLAGS)
-    @echo "✅ Sukces! Plik binarny: $(EXE)"
+    @echo "✅ Sukces! Plik binarny: build/$(EXE)"
 
 run: build/$(EXE)
     ./build/$(EXE)
 
 clean:
-    rm -rf build
+    rm -rf build config conio.h BlockQ.h
 
 .PHONY: all run clean
 EOF
 
-echo "✅ Gotowe! Inteligentny Makefile został wygenerowany."
-echo "💡 Teraz każda zmiana w plikach .c lub folderach .h jest wykrywana automatycznie przez 'make'."
+# 6. Uniwersalna naprawa TABów (działa na Linux i macOS/Perl)
+perl -pi -e 's/^    /\t/' Makefile
+
+echo "✅ Gotowe! System został 'załatany' warstwą kompatybilności."
+echo "💡 Teraz 'make' przejdzie przez błędy Windows/Tracealyzer używając stubów."

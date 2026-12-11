@@ -1,0 +1,60 @@
+name: Build and Release Windows GUI
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2 (UCRT64 + Raylib)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-raylib
+            make
+            zip
+
+      - name: Build RTOSDemo (GUI)
+        run: |
+          cd FreeRTOS/Demo/WIN32-MingW
+          make -f Makefile.mingw clean
+          make -f Makefile.mingw
+
+      - name: Package EXE and DLLs
+        run: |
+          cd FreeRTOS/Demo/WIN32-MingW
+          rm -rf release
+          mkdir -p release
+          cp build/RTOSDemo.exe release/
+          ldd build/RTOSDemo.exe | awk '/\/ucrt64\/bin\// {print $3}' | xargs -r -I{} cp -v '{}' release/
+          cd release
+          zip -r ../FreeRTOS-PWR-Simulator-Windows-x64.zip .
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FreeRTOS-PWR-Simulator-Windows-x64
+          path: FreeRTOS/Demo/WIN32-MingW/FreeRTOS-PWR-Simulator-Windows-x64.zip
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: FreeRTOS/Demo/WIN32-MingW/FreeRTOS-PWR-Simulator-Windows-x64.zip

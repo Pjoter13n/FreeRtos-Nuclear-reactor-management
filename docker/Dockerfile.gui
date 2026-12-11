@@ -4,9 +4,17 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
+    cmake \
     ca-certificates \
     git \
-    libraylib-dev \
+    libasound2-dev \
+    libx11-dev \
+    libxrandr-dev \
+    libxinerama-dev \
+    libxcursor-dev \
+    libxi-dev \
+    libgl1-mesa-dev \
+    libglu1-mesa-dev \
     libgl1-mesa-dri \
     libglx-mesa0 \
     xvfb \
@@ -15,6 +23,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     websockify \
     openbox \
     && rm -rf /var/lib/apt/lists/*
+
+RUN git clone --depth 1 https://github.com/raysan5/raylib.git /tmp/raylib && \
+    cmake -S /tmp/raylib -B /tmp/raylib/build \
+        -DBUILD_EXAMPLES=OFF \
+        -DGLFW_BUILD_WAYLAND=OFF && \
+    cmake --build /tmp/raylib/build -j"$(nproc)" && \
+    cmake --install /tmp/raylib/build && \
+    rm -rf /tmp/raylib
 
 RUN git clone --depth 1 https://github.com/FreeRTOS/FreeRTOS-Kernel.git /opt/FreeRTOS-Kernel
 

@@ -26,7 +26,7 @@ FREERTOS_KERNEL_OBJS := $(patsubst %.c,$(FREERTOS_KERNEL_BUILD_DIR)/%.o,$(notdir
 MAIN_BUILD_DIR := $(BUILD_DIR)/main
 MAIN_INCLUDE_DIRS := -I ./config -I ./src/main -I ./src/platform -I ./src/tasks -I ./src/utils
 MAIN_SOURCES := $(wildcard ./src/main/*.c) $(wildcard ./src/platform/*.c) $(wildcard ./src/tasks/*.c) $(wildcard ./src/utils/*.c)
-MAIN_SOURCES := $(filter-out ./src/main/main.c ./src/main/main_full.c, $(MAIN_SOURCES))
+MAIN_SOURCES := $(filter-out ./src/main/main.c ./src/main/main_full.c ./src/utils/Run-time-stats-utils.c, $(MAIN_SOURCES))
 MAIN_OBJS := $(patsubst %.c,$(MAIN_BUILD_DIR)/%.o,$(notdir $(MAIN_SOURCES)))
 
 $(EXE): $(MAIN_OBJS) $(FREERTOS_KERNEL_OBJS)

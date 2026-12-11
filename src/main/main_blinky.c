@@ -1,7 +1,13 @@
 #include <stdarg.h>
 #include "plant_config.h"
 #include "../utils/ring_buffer.h"
+#ifndef ENABLE_GUI
+#define ENABLE_GUI 1
+#endif
+
+#if ( ENABLE_GUI == 1 )
 #include "../tasks/task_gui.h"
+#endif
 
 extern void vTaskSensors(void *pvParameters);
 extern void vTaskDataLogger(void *pvParameters);
@@ -70,7 +76,7 @@ void print_heap_stats(const char *tag)
                 (unsigned int)xPortGetFreeHeapSize(),
                 (unsigned int)xPortGetMinimumEverFreeHeapSize());
 }
-
+#if ( ENABLE_GUI == 1 )
 static void vTaskGui(void *pvParameters)
 {
     (void)pvParameters;
@@ -122,6 +128,7 @@ int clickedKey = 0;
     fflush(stdout);
     exit(0);
 }
+#endif
 
 
 void main_blinky(void)
@@ -150,11 +157,17 @@ void main_blinky(void)
     BaseType_t s3 = xTaskCreate(vTaskDataLogger, "Logger", configMINIMAL_STACK_SIZE * 2, NULL, 3, &xLoggerHandle);
     BaseType_t s4 = xTaskCreate(vTaskWatchdogSupervisor, "Watchdog", configMINIMAL_STACK_SIZE * 2, NULL, 2, &xWatchdogHandle);
     BaseType_t s5 = xTaskCreate(vTaskOperatorUI, "OpUI", configMINIMAL_STACK_SIZE * 2, NULL, 1, &xUIHandle);
+    #if ( ENABLE_GUI == 1 )
     BaseType_t s6 = xTaskCreate(vTaskGui, "GuiTask", configMINIMAL_STACK_SIZE * 8, NULL, 1, NULL);
+    #endif
 
     if (!xConsoleMutex || !xPlantStateMutex || !xHistoryMutex || !xAlarmSem || !xWatchdogSem ||
         !xMeasQueue || !xSupervisorTimer ||
-        s1 != pdPASS || s2 != pdPASS || s3 != pdPASS || s4 != pdPASS || s5 != pdPASS)
+        s1 != pdPASS || s2 != pdPASS || s3 != pdPASS || s4 != pdPASS || s5 != pdPASS
+    #if ( ENABLE_GUI == 1 )
+        || s6 != pdPASS
+    #endif
+    )
     {
         printf("[CRITICAL ERROR] Nie udalo sie zaalokowac zasobow FreeRTOS! Zatrzymanie systemu.\n");
         for (;;)

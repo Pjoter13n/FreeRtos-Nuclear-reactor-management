@@ -1,10 +1,12 @@
 BUILD_DIR := ./build-linux
+STUBS_DIR := $(BUILD_DIR)/stubs
+STUB_TRC_H := $(STUBS_DIR)/trcRecorder.h
 CC := gcc
 
 FREERTOS_KERNEL_DIR ?= $(abspath ../../Source)
 FREERTOS_KERNEL_BUILD_DIR := $(BUILD_DIR)/FreeRTOS-Kernel
 
-CFLAGS := -O0 -g3 -Wall -Wextra -c -DENABLE_GUI=1 -DprojCOVERAGE_TEST=0
+CFLAGS := -O0 -g3 -Wall -Wextra -c -DENABLE_GUI=1 -DprojCOVERAGE_TEST=0 -I $(STUBS_DIR)
 LD := $(CC)
 LDFLAGS := -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
 EXE := $(BUILD_DIR)/RTOSDemo
@@ -30,11 +32,15 @@ MAIN_OBJS := $(patsubst %.c,$(MAIN_BUILD_DIR)/%.o,$(notdir $(MAIN_SOURCES)))
 $(EXE): $(MAIN_OBJS) $(FREERTOS_KERNEL_OBJS)
 	$(LD) -o $@ $^ $(LDFLAGS)
 
-$(MAIN_OBJS): %.o: $(MAIN_SOURCES)
+$(STUB_TRC_H):
+	mkdir -p $(@D)
+	printf '#ifndef TRC_RECORDER_H\n#define TRC_RECORDER_H\n#endif\n' > $@
+
+$(MAIN_OBJS): %.o: $(MAIN_SOURCES) $(STUB_TRC_H)
 	mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(MAIN_INCLUDE_DIRS) $(FREERTOS_KERNEL_INCLUDE_DIRS) -o $@ $(filter %$(notdir $(patsubst %.o,%.c,$@)), $^)
 
-$(FREERTOS_KERNEL_OBJS): %.o: $(FREERTOS_KERNEL_SOURCES)
+$(FREERTOS_KERNEL_OBJS): %.o: $(FREERTOS_KERNEL_SOURCES) $(STUB_TRC_H)
 	mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(FREERTOS_KERNEL_INCLUDE_DIRS) -o $@ $(filter %$(notdir $(patsubst %.o,%.c,$@)), $^)
 

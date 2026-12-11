@@ -105,7 +105,8 @@ static void vTaskGui(void *pvParameters)
             view.alarmCount = g_stats.alarmCount;
             view.lastAlarmLatencyMs = g_stats.lastAlarmLatencyMs;
             view.maxJitterMs = g_stats.maxJitterMs;
-
+view.controlRodPositionPct = g_plantState.controlRodPositionPct;
+        view.targetRodPositionPct = g_plantState.targetRodPositionPct;
             xSemaphoreGive(xPlantStateMutex);
         }
 

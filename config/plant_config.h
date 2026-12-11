@@ -32,6 +32,10 @@
 
 #define FLOW_WARN_THRESHOLD     50.0f
 
+/* --- DYNAMIKA PRETOW KONTROLNYCH --- */
+#define ROD_INSERT_SPEED_PCT_PER_SEC    8.5f   // ~11.2 s na pelny zrzut z 5% do 100%
+#define ROD_WITHDRAW_SPEED_PCT_PER_SEC  12.0f  // ~8.3 s na wyciagniecie pretow
+
 /* --- TYPY DANYCH ELEKTROWNI (PWR) --- */
 typedef enum {
     DEVICE_OFF = 0,
@@ -49,8 +53,10 @@ typedef struct {
     DeviceState_t genState;     // Stan wyłącznika generatora (sieć)
     bool warningActive;         // Poziom 1: Ostrzeżenie (WARNING)
     bool alarmActive;           // Poziom 2: Alarm krytyczny (SCRAM)
-    uint8_t xenonPhase;         // 0 = brak, 1 = zatrucie (spadek), 2 = wypalenie Xe (skok mocy!)
+    uint8_t xenonPhase;         // 0 = brak, 1 = zatrucie (spadek), 2 = wypalenie Xe, 3 = wtrysk ECCS
     uint32_t xenonTimerTicks;   // Licznik czasu trwania fazy zatrucia
+    float controlRodPositionPct;// Aktualna pozycja pretow [%] (0 = wyjete, 100 = w rdzeniu)
+    float targetRodPositionPct; // Zadana pozycja pretow [%]
 } PlantState_t;
 
 typedef struct {

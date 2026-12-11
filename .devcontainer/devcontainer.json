@@ -1,43 +1,32 @@
 {
-    "name": "FreeRTOS POSIX",
+    "name": "FreeRTOS Development Environment",
     "build": {
-        "dockerfile": "../build/freertos-container/Dockerfile",
-        "context": "../build/freertos-container",
-        "args": {
-            "FREERTOS_KERNEL_REF": "main",
-            "FREERTOS_TRACE_REF": "main"
-        }
+        "dockerfile": "../docker/Dockerfile",
+        "context": ".."
     },
-    "workspaceFolder": "/workspace",
-    "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind,consistency=cached",
-    "runArgs": [
-        "--cap-add=SYS_PTRACE",
-        "--security-opt",
-        "seccomp=unconfined"
-    ],
+    // Poprawione: używamy standardowej zmiennej i ścieżki /workspaces
+    "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
     "customizations": {
         "vscode": {
             "extensions": [
                 "ms-vscode.cpptools",
-                "ms-vscode.makefile-tools"
+                "ms-vscode.cmake-tools",
+                "ms-vscode.cpptools-extension-pack",
+                "jeff-hykin.ramdebug"
             ],
             "settings": {
-                "C_Cpp.default.compilerPath": "/usr/bin/gcc",
                 "C_Cpp.default.includePath": [
-                    "${workspaceFolder}/config",
-                    "${workspaceFolder}/src/**",
                     "/opt/FreeRTOS-Kernel/include",
                     "/opt/FreeRTOS-Kernel/portable/ThirdParty/GCC/Posix",
-                    "/opt/FreeRTOS-Kernel/portable/ThirdParty/GCC/Posix/utils",
-                    "/opt/FreeRTOS-Plus-Trace/include",
-                    "/opt/FreeRTOS-Plus-Trace/kernelports/FreeRTOS/include",
+                    "${workspaceFolder}/config",
+                    "${workspaceFolder}/src/platform",
+                    "${workspaceFolder}/src/tasks",
+                    "${workspaceFolder}/src/utils",
                     "${workspaceFolder}/Trace_Recorder_Configuration"
                 ],
-                "C_Cpp.default.defines": [
-                    "FREERTOS_LINUX",
-                    "projCOVERAGE_TEST=0"
-                ]
+                "C_Cpp.intelliSenseEngine": "default"
             }
         }
-    }
+    },
+    "remoteUser": "root"
 }

@@ -1,150 +1,56 @@
-# Build directory
-BUILD_DIR := ./build
+# --- INTELIGENTNY MAKEFILE ---
 
-# Compiler - Note this expects you are using MinGW version of GCC
+# 1. Automatyczne wykrywanie plików źródłowych (.c)
+# Wykluczamy foldery build, docker, skrypty i narzędzia
+APP_SOURCES := $(shell find . -name "*.c" \
+    -not -path "./build/*" \
+    -not -path "./docker/*" \
+    -not -path "./scripts/*" \
+    -not -path "./tools/*" \
+    -not -path "./Trace_Recorder_CA/*" \
+    -printf "%p ")
+
+# 2. Automatyczne wykrywanie folderów z nagłówkami (.h) dla flagi -I
+# Znajdujemy wszystkie pliki .h, wyciągamy ich foldery i dodajemy prefix -I
+INCLUDE_DIRS := $(shell find . -name "*.h" \
+    -not -path "./build/*" \
+    -not -path "./docker/*" \
+    -exec dirname {} \; | sort -u)
+
+# Tworzymy listę flag: -I./folder1 -I./folder2 ...
+INCLUDES := $(addprefix -I,$(INCLUDE_DIRS))
+
+# 3. Konfiguracja Kompilatora i Jądra (Stałe wewnątrz kontenera)
 CC := gcc
-CFLAGS := -O0 -g3 -Wall -Wextra -c -fmessage-length=0 -Wcast-qual -Wno-error=return-mismatch -D_WIN32_WINNT=0x0601
+CFLAGS := -Wall -O2 -std=c11 -D_POSIX_C_SOURCE=200809L -DFREERTOS_LINUX $(INCLUDES)
+LDFLAGS := -lpthread -lrt -lm
 
-ifeq ($(COVERAGE_TEST),1)
-  CFLAGS += -DprojCOVERAGE_TEST=1
-else
-  CFLAGS += -DprojCOVERAGE_TEST=0
-endif
+KERNEL_DIR := /opt/FreeRTOS-Kernel
+KERNEL_SOURCES := \
+    $(wildcard $(KERNEL_DIR)/tasks.c) \
+    $(wildcard $(KERNEL_DIR)/queue.c) \
+    $(wildcard $(KERNEL_DIR)/list.c) \
+    $(wildcard $(KERNEL_DIR)/portable/MemMang/heap_4.c) \
+    $(wildcard $(KERNEL_DIR)/portable/ThirdParty/GCC/Posix/port.c) \
+    $(wildcard $(KERNEL_DIR)/portable/ThirdParty/GCC/Posix/utils/wait_for_event.c)
 
-# Linker - Note this expects you are using MinGW version of GCC
-LD :=  ${CC}
-LDFLAGS := -Xlinker -Map=$(BUILD_DIR)/rtosdemo.map
+KERNEL_CFLAGS := -I$(KERNEL_DIR)/include -I$(KERNEL_DIR)/portable/ThirdParty/GCC/Posix -I$(KERNEL_DIR)/portable/ThirdParty/GCC/Posix/utils
 
-# Executable Targets
-EXE := $(BUILD_DIR)/RTOSDemo.exe
+# 4. Cel końcowy
+EXE := build/rtos_app
 
-# FreeRTOS Kernel
-FREERTOS_KERNEL_DIR := $(abspath ../../Source)
-FREERTOS_KERNEL_INCLUDES :=
-FREERTOS_KERNEL_SOURCES :=
-FREERTOS_KERNEL_INCLUDE_DIRS :=
-FREERTOS_KERNEL_OBJS :=
-FREERTOS_KERNEL_BUILD_DIR := $(BUILD_DIR)/FreeRTOS-Kernel
+all: build/$(EXE)
 
-## FreeRTOS Kernel includes
-FREERTOS_KERNEL_INCLUDES += $(wildcard $(FREERTOS_KERNEL_DIR)/include/*.h)
-FREERTOS_KERNEL_INCLUDE_DIRS += -I $(FREERTOS_KERNEL_DIR)/include
+build/$(EXE): $(APP_SOURCES) $(KERNEL_SOURCES)
+    @mkdir -p build
+    @echo "📦 Kompilowanie plików: $(APP_SOURCES)"
+    @$(CC) $(CFLAGS) $(KERNEL_CFLAGS) $(APP_SOURCES) $(KERNEL_SOURCES) -o build/$(EXE) $(LDFLAGS)
+    @echo "✅ Sukces! Plik binarny: $(EXE)"
 
-## FreeRTOS Kernel sources
-FREERTOS_KERNEL_SOURCES += $(wildcard $(FREERTOS_KERNEL_DIR)/*.c)
-FREERTOS_KERNEL_SOURCES += $(FREERTOS_KERNEL_DIR)/portable/MemMang/heap_5.c
+run: build/$(EXE)
+    ./build/$(EXE)
 
-## FreeRTOS Kernel Windows port includes
-FREERTOS_KERNEL_INCLUDES += $(FREERTOS_KERNEL_DIR)/portable/MSVC-MingW/portmacro.h
-FREERTOS_KERNEL_INCLUDE_DIRS += -I $(FREERTOS_KERNEL_DIR)/portable/MSVC-MingW
-
-## FreeRTOS Kernel Windows port sources
-FREERTOS_KERNEL_SOURCES += $(FREERTOS_KERNEL_DIR)/portable/MSVC-MingW/port.c
-
-## FreeRTOS Kernel configuration includes
-FREERTOS_KERNEL_INCLUDES += ./FreeRTOSConfig.h
-FREERTOS_KERNEL_INCLUDE_DIRS += -I .
-
-# FreeRTOS Kernel objects
-FREERTOS_KERNEL_SOURCES_NAMES :=$(notdir $(FREERTOS_KERNEL_SOURCES))
-FREERTOS_KERNEL_OBJS := $(FREERTOS_KERNEL_SOURCES_NAMES:%.c=$(FREERTOS_KERNEL_BUILD_DIR)/%.o)
-
-# Trace Recorder
-FREERTOS_PLUS_TRACE_DIR := $(abspath ../../../FreeRTOS-Plus/Source/FreeRTOS-Plus-Trace)
-FREERTOS_PLUS_TRACE_INCLUDES :=
-FREERTOS_PLUS_TRACE_SOURCES :=
-FREERTOS_PLUS_TRACE_INCLUDE_DIRS :=
-FREERTOS_PLUS_TRACE_OBJS :=
-FREERTOS_PLUS_TRACE_BUILD_DIR := $(BUILD_DIR)/FreeRTOS-Plus-Trace
-
-## Trace Recorder includes
-FREERTOS_PLUS_TRACE_INCLUDES += $(wildcard $(FREERTOS_PLUS_TRACE_DIR)/include/*.h)
-FREERTOS_PLUS_TRACE_INCLUDE_DIRS += -I $(FREERTOS_PLUS_TRACE_DIR)/include
-FREERTOS_PLUS_TRACE_INCLUDES += $(wildcard $(FREERTOS_PLUS_TRACE_DIR)/kernelports/FreeRTOS/include/*.h)
-FREERTOS_PLUS_TRACE_INCLUDE_DIRS += -I $(FREERTOS_PLUS_TRACE_DIR)/kernelports/FreeRTOS/include
-
-## Trace Recorder sources
-FREERTOS_PLUS_TRACE_SOURCES += $(wildcard $(FREERTOS_PLUS_TRACE_DIR)/*.c)
-FREERTOS_PLUS_TRACE_SOURCES += $(wildcard $(FREERTOS_PLUS_TRACE_DIR)/kernelports/FreeRTOS/*.c)
-
-## Trace Recorder configuration includes
-FREERTOS_PLUS_TRACE_INCLUDES += $(wildcard ./Trace_Recorder_Configuration/*.h)
-FREERTOS_PLUS_TRACE_INCLUDE_DIRS += -I ./Trace_Recorder_Configuration
-
-# Trace Recoder objects
-FREERTOS_PLUS_TRACE_SOURCES_NAMES :=$(notdir $(FREERTOS_PLUS_TRACE_SOURCES))
-FREERTOS_PLUS_TRACE_OBJS := $(FREERTOS_PLUS_TRACE_SOURCES_NAMES:%.c=$(FREERTOS_PLUS_TRACE_BUILD_DIR)/%.o)
-
-# Demos
-FREERTOS_DEMOS_DIR := $(abspath ../Common/Minimal)
-FREERTOS_DEMOS_INCLUDES :=
-FREERTOS_DEMOS_SOURCES :=
-FREERTOS_DEMOS_INCLUDE_DIRS :=
-FREERTOS_DEMOS_OBJS :=
-FREERTOS_DEMOS_BUILD_DIR := $(BUILD_DIR)/FreeRTOS-Demos
-
-## Demos includes
-FREERTOS_DEMOS_INCLUDES := $(wildcard $(FREERTOS_DEMOS_DIR)/../include/*.h)
-FREERTOS_DEMOS_INCLUDE_DIRS := -I $(FREERTOS_DEMOS_DIR)/../include
-
-## Demos sources
-FREERTOS_DEMOS_SOURCES += $(wildcard $(FREERTOS_DEMOS_DIR)/*.c)
-
-### Filter out unsupported demos
-FREERTOS_DEMOS_SOURCES := $(filter-out $(FREERTOS_DEMOS_DIR)/comtest_strings.c, $(FREERTOS_DEMOS_SOURCES))
-FREERTOS_DEMOS_SOURCES := $(filter-out $(FREERTOS_DEMOS_DIR)/comtest.c, $(FREERTOS_DEMOS_SOURCES))
-FREERTOS_DEMOS_SOURCES := $(filter-out $(FREERTOS_DEMOS_DIR)/flash_timer.c, $(FREERTOS_DEMOS_SOURCES))
-FREERTOS_DEMOS_SOURCES := $(filter-out $(FREERTOS_DEMOS_DIR)/flash.c, $(FREERTOS_DEMOS_SOURCES))
-FREERTOS_DEMOS_SOURCES := $(filter-out $(FREERTOS_DEMOS_DIR)/IntQueue.c, $(FREERTOS_DEMOS_SOURCES))
-FREERTOS_DEMOS_SOURCES := $(filter-out $(FREERTOS_DEMOS_DIR)/recmutex.c, $(FREERTOS_DEMOS_SOURCES))
-FREERTOS_DEMOS_SOURCES += ./DemosModifiedForLowTickRate/recmutex.c
-FREERTOS_DEMOS_SOURCES := $(filter-out $(FREERTOS_DEMOS_DIR)/sp_flop.c, $(FREERTOS_DEMOS_SOURCES))
-FREERTOS_DEMOS_SOURCES := $(filter-out $(FREERTOS_DEMOS_DIR)/TaskNotifyArray.c, $(FREERTOS_DEMOS_SOURCES))
-
-## Demos objects
-FREERTOS_DEMOS_SOURCES_NAMES :=$(notdir $(FREERTOS_DEMOS_SOURCES))
-FREERTOS_DEMOS_OBJS := $(FREERTOS_DEMOS_SOURCES_NAMES:%.c=$(FREERTOS_DEMOS_BUILD_DIR)/%.o)
-
-# Main
-MAIN_DIR := .
-MAIN_INCLUDES :=
-MAIN_SOURCES :=
-MAIN_INCLUDE_DIRS :=
-MAIN_BUILD_DIR := $(BUILD_DIR)/main
-
-## Main includes
-
-## Main sources
-MAIN_SOURCES += $(filter-out $(MAIN_DIR)/main_linux.c, $(wildcard $(MAIN_DIR)/*.c))
-
-## Main objects
-MAIN_SOURCES_NAMES :=$(notdir $(MAIN_SOURCES))
-MAIN_OBJS := $(MAIN_SOURCES_NAMES:%.c=$(MAIN_BUILD_DIR)/%.o)
-
-$(EXE) : $(MAIN_OBJS) $(FREERTOS_KERNEL_OBJS) $(FREERTOS_DEMOS_OBJS) $(FREERTOS_PLUS_TRACE_OBJS)
-	$(LD) $(LDFLAGS) -o $@ $^ -lwinmm
-
-# Main objects rules
-$(MAIN_OBJS): %.o: $(MAIN_SOURCES) $(MAIN_INCLUDES) $(FREERTOS_KERNEL_INCLUDES) $(FREERTOS_PLUS_TRACE_INCLUDES) $(FREERTOS_DEMOS_INCLUDES)
-	mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(FREERTOS_KERNEL_INCLUDE_DIRS) $(FREERTOS_PLUS_TRACE_INCLUDE_DIRS) $(FREERTOS_DEMOS_INCLUDE_DIRS) -o $@ $(filter %$(notdir $(patsubst %.o, %.c, $@)), $^)
-
-# FreeRTOS Kernel objects rules
-$(FREERTOS_KERNEL_OBJS): %.o: $(FREERTOS_KERNEL_SOURCES) $(FREERTOS_KERNEL_INCLUDES) $(FREERTOS_PLUS_TRACE_INCLUDES)
-	mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(FREERTOS_KERNEL_INCLUDE_DIRS) $(FREERTOS_PLUS_TRACE_INCLUDE_DIRS) -o $@ $(filter %$(notdir $(patsubst %.o, %.c, $@)), $^)
-
-# FreeRTOS Demos objects rules
-$(FREERTOS_DEMOS_OBJS): %.o: $(FREERTOS_DEMOS_SOURCES) $(FREERTOS_DEMOS_INCLUDES) $(FREERTOS_KERNEL_INCLUDES) $(FREERTOS_PLUS_TRACE_INCLUDES)
-	mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(FREERTOS_DEMOS_INCLUDE_DIRS) $(FREERTOS_KERNEL_INCLUDE_DIRS) $(FREERTOS_PLUS_TRACE_INCLUDE_DIRS) -o $@ $(filter %$(notdir $(patsubst %.o, %.c, $@)), $^)
-
-# Trace Recorder object filess
-$(FREERTOS_PLUS_TRACE_OBJS): %.o: $(FREERTOS_PLUS_TRACE_SOURCES) $(FREERTOS_PLUS_TRACE_INCLUDES) $(FREERTOS_KERNEL_INCLUDES)
-	mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(FREERTOS_PLUS_TRACE_INCLUDE_DIRS) $(FREERTOS_KERNEL_INCLUDE_DIRS) -o $@ $(filter %$(notdir $(patsubst %.o, %.c, $@)), $^)
-
-# Clean rule
 clean:
-	rm -rf $(BUILD_DIR)
+    rm -rf build
 
+.PHONY: all run clean

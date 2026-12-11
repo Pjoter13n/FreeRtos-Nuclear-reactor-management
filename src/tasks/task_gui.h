@@ -22,6 +22,8 @@ typedef struct {
     uint32_t alarmCount;
     double lastAlarmLatencyMs;
     double maxJitterMs;
+    float controlRodPositionPct;
+    float targetRodPositionPct;
 } GuiPlantView_t;
 
 void Gui_InitWindow(void);

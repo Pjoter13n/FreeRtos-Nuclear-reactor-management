@@ -112,6 +112,9 @@ static void print_full_system_status(void)
                 g_stats.avgJitterMs,
                 g_stats.maxJitterMs,
                 (unsigned long)g_stats.watchdogChecks);
+    safe_printf("  Obieg pierwotny: T = %.1f C | P = %.2f MPa | Przeplyw = %.0f%% | Prety = %.0f%% (cel %.0f%%)\n",
+                snap.coreTemp, snap.primaryPressure, snap.coolantFlow,
+                snap.controlRodPositionPct, snap.targetRodPositionPct);
     print_heap_stats("STATUS");
     safe_printf("--------------------------------------------------------------------\n\n");
 }
@@ -170,6 +173,7 @@ void vTaskOperatorUI(void *pvParameters)
                         g_plantState.alarmActive = false;
                         g_plantState.turbineState = DEVICE_ON;
                         g_plantState.genState = DEVICE_ON;
+                        g_plantState.targetRodPositionPct = 35.0f;
                         safe_printf("\n>>> [OPERATOR] Reset SCRAM! Turbina i Generator -> ON (rozpedzanie) <<<\n\n");
                     }
                     else

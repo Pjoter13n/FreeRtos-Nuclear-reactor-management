@@ -1,6 +1,7 @@
 #include "raylib.h"
 #include "task_gui.h"
 #include <stdio.h>
+#include <math.h>
 
 #define GUI_HISTORY_LEN 60
 
@@ -168,9 +169,12 @@ void Gui_RenderFrame(const GuiPlantView_t *v, int *outClickedKey)
     Color statusBg = (Color){34, 110, 60, 255};
     const char *statusTxt = "STAN SYSTEMU: PRACA NORMALNA";
 
-    if (v->alarmActive) {
+    if (v->xenonPhase == 3) {
+        statusBg = (Color){185, 55, 35, 255};
+        statusTxt = "TEST CZARNOBYL (FAZA 3): WTRYSK ECCS + ZRZUT PRETOW KONTROLNYCH!";
+    } else if (v->alarmActive) {
         statusBg = (Color){185, 35, 35, 255};
-        statusTxt = "ALARM KRYTYCZNY: SCRAM AKTYWNY! (PRETY ZRZUCOWE W RDZENIU)";
+        statusTxt = "ALARM KRYTYCZNY: SCRAM AKTYWNY! (ZAGROZENIE RDZENIA)";
     } else if (v->warningActive) {
         statusBg = (Color){195, 130, 20, 255};
         statusTxt = "OSTRZEZENIE (WARNING): PRZEKROCZONO PROG OSTRZEGAWCZY!";
@@ -202,12 +206,24 @@ void Gui_RenderFrame(const GuiPlantView_t *v, int *outClickedKey)
     DrawRectangleRoundedLines((Rectangle){65, 180, 130, 210}, 0.25f, 8, RAYWHITE);
     DrawText("RDZEN PWR", 86, 355, 15, WHITE);
 
-    int rodDepth = v->alarmActive ? 135 : (int)(45 + (1.0f - tempNorm) * 40);
+    float rodRatio = v->controlRodPositionPct / 100.0f;
+    if (rodRatio < 0.0f) rodRatio = 0.0f;
+    if (rodRatio > 1.0f) rodRatio = 1.0f;
+
+    bool rodsMoving = fabsf(v->targetRodPositionPct - v->controlRodPositionPct) > 0.5f;
+    Color rodFill = (v->controlRodPositionPct >= 99.0f) ? RED : (rodsMoving ? GOLD : DARKGRAY);
+    int rodDepth = 25 + (int)(rodRatio * 115.0f);
+
     for (int i = 0; i < 4; i++) {
         int rx = 86 + i * 25;
-        DrawRectangle(rx, 150, 10, rodDepth, DARKGRAY);
+        DrawRectangle(rx, 150, 10, rodDepth, rodFill);
         DrawRectangleLines(rx, 150, 10, rodDepth, LIGHTGRAY);
     }
+
+    char rodLbl[32];
+    snprintf(rodLbl, sizeof(rodLbl), "PRETY: %.0f%%%s",
+             v->controlRodPositionPct, rodsMoving ? " (RUCH)" : "");
+    DrawText(rodLbl, 65, 396, 14, rodsMoving ? GOLD : LIGHTGRAY);
 
     Color pipeHot = v->coolingOn ? ORANGE : RED;
     DrawRectangle(195, 220, 75, 14, pipeHot);

@@ -1,0 +1,10 @@
+services:
+  reactor-gui:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.gui
+    ports:
+      - "6080:6080"
+      - "5900:5900"
+    stdin_open: true
+    tty: true

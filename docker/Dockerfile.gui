@@ -1,0 +1,44 @@
+FROM debian:bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    ca-certificates \
+    git \
+    libraylib-dev \
+    libgl1-mesa-dri \
+    libglx-mesa0 \
+    xvfb \
+    x11vnc \
+    novnc \
+    websockify \
+    openbox \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN git clone --depth 1 https://github.com/FreeRTOS/FreeRTOS-Kernel.git /opt/FreeRTOS-Kernel
+
+WORKDIR /app
+COPY . /app
+
+RUN make -f Makefile.linux FREERTOS_KERNEL_DIR=/opt/FreeRTOS-Kernel clean && \
+    make -f Makefile.linux FREERTOS_KERNEL_DIR=/opt/FreeRTOS-Kernel
+
+RUN printf '#!/bin/sh\n\
+set -e\n\
+Xvfb :99 -screen 0 1100x840x24 &\n\
+export DISPLAY=:99\n\
+export LIBGL_ALWAYS_SOFTWARE=1\n\
+sleep 1\n\
+openbox &\n\
+x11vnc -display :99 -forever -shared -nopw -rfbport 5900 -quiet &\n\
+websockify --web=/usr/share/novnc/ 6080 localhost:5900 >/dev/null 2>&1 &\n\
+echo "=========================================================="\n\
+echo "GUI dostepne w przegladarce: http://localhost:6080/vnc.html?autoconnect=1"\n\
+echo "Lub przez macOS Screen Sharing: vnc://localhost:5900"\n\
+echo "=========================================================="\n\
+exec ./build-linux/RTOSDemo\n' > /usr/local/bin/start-gui.sh && chmod +x /usr/local/bin/start-gui.sh
+
+EXPOSE 5900 6080
+
+CMD ["/usr/local/bin/start-gui.sh"]

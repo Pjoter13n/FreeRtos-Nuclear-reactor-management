@@ -2,6 +2,106 @@
 #include "task_gui.h"
 #include <stdio.h>
 
+#define GUI_HISTORY_LEN 60
+
+static float s_tempHist[GUI_HISTORY_LEN];
+static float s_powerHist[GUI_HISTORY_LEN];
+static int   s_histCount = 0;
+static uint32_t s_lastSampleId = 0;
+
+static void PushHistorySample(uint32_t sampleId, float temp, float powerMW)
+{
+    if (sampleId == s_lastSampleId && s_histCount > 0) {
+        return;
+    }
+    s_lastSampleId = sampleId;
+
+    if (s_histCount < GUI_HISTORY_LEN) {
+        s_tempHist[s_histCount] = temp;
+        s_powerHist[s_histCount] = powerMW;
+        s_histCount++;
+    } else {
+        for (int i = 0; i < GUI_HISTORY_LEN - 1; i++) {
+            s_tempHist[i] = s_tempHist[i + 1];
+            s_powerHist[i] = s_powerHist[i + 1];
+        }
+        s_tempHist[GUI_HISTORY_LEN - 1] = temp;
+        s_powerHist[GUI_HISTORY_LEN - 1] = powerMW;
+    }
+}
+
+static void DrawHistoryGraph(int x, int y, int w, int h, const char *title,
+                             const float *data, int count,
+                             float minVal, float maxVal,
+                             float warnThresh, float alarmThresh,
+                             Color lineColor, const char *unit)
+{
+    DrawRectangle(x, y, w, h, (Color){28, 32, 40, 255});
+    DrawRectangleLines(x, y, w, h, DARKGRAY);
+    DrawText(title, x + 12, y + 7, 14, LIGHTGRAY);
+
+    int plotX = x + 52;
+    int plotY = y + 28;
+    int plotW = w - 64;
+    int plotH = h - 40;
+
+    DrawRectangle(plotX, plotY, plotW, plotH, (Color){20, 23, 29, 255});
+
+    char lblMax[24], lblMin[24];
+    snprintf(lblMax, sizeof(lblMax), "%.0f", maxVal);
+    snprintf(lblMin, sizeof(lblMin), "%.0f", minVal);
+    DrawText(lblMax, x + 8, plotY - 2, 12, GRAY);
+    DrawText(lblMin, x + 8, plotY + plotH - 10, 12, GRAY);
+
+    if (warnThresh > minVal && warnThresh < maxVal) {
+        float r = (warnThresh - minVal) / (maxVal - minVal);
+        int wy = plotY + plotH - (int)(r * plotH);
+        DrawLine(plotX, wy, plotX + plotW, wy, (Color){210, 140, 25, 160});
+    }
+
+    if (alarmThresh > minVal && alarmThresh < maxVal) {
+        float r = (alarmThresh - minVal) / (maxVal - minVal);
+        int ay = plotY + plotH - (int)(r * plotH);
+        DrawLine(plotX, ay, plotX + plotW, ay, (Color){220, 45, 45, 190});
+    }
+
+    if (count < 2) {
+        DrawText("Zbieranie probek...", plotX + 12, plotY + plotH / 2 - 7, 14, GRAY);
+        return;
+    }
+
+    float stepX = (float)plotW / (float)(GUI_HISTORY_LEN - 1);
+
+    for (int i = 0; i < count - 1; i++) {
+        float v1 = data[i];
+        float v2 = data[i + 1];
+
+        if (v1 < minVal) v1 = minVal;
+        if (v1 > maxVal) v1 = maxVal;
+        if (v2 < minVal) v2 = minVal;
+        if (v2 > maxVal) v2 = maxVal;
+
+        float r1 = (v1 - minVal) / (maxVal - minVal);
+        float r2 = (v2 - minVal) / (maxVal - minVal);
+
+        Vector2 p1 = {
+            plotX + i * stepX,
+            plotY + plotH - r1 * plotH
+        };
+        Vector2 p2 = {
+            plotX + (i + 1) * stepX,
+            plotY + plotH - r2 * plotH
+        };
+
+        DrawLineEx(p1, p2, 2.2f, lineColor);
+    }
+
+    char curBuf[32];
+    snprintf(curBuf, sizeof(curBuf), "%.1f %s", data[count - 1], unit);
+    int cw = MeasureText(curBuf, 14);
+    DrawText(curBuf, x + w - cw - 12, y + 7, 14, lineColor);
+}
+
 static bool DrawActionButton(Rectangle bounds, const char *label, Color baseColor)
 {
     Vector2 mouse = GetMousePosition();
@@ -40,7 +140,7 @@ static void DrawGaugeBar(int x, int y, int w, int h, const char *title,
 void Gui_InitWindow(void)
 {
     SetTraceLogLevel(LOG_WARNING);
-    InitWindow(1024, 640, "FreeRTOS PWR Nuclear Reactor Control Panel");
+    InitWindow(1024, 780, "FreeRTOS PWR Nuclear Reactor Control Panel");
     SetTargetFPS(30);
 }
 
@@ -58,10 +158,12 @@ void Gui_RenderFrame(const GuiPlantView_t *v, int *outClickedKey)
 {
     *outClickedKey = 0;
 
+    PushHistorySample(v->generatedCount, v->coreTemp, v->genPowerMW);
+
     BeginDrawing();
     ClearBackground((Color){22, 25, 31, 255});
 
-    DrawText("ELEKTROWNIA JADROWA - MONITOR CZASU RZECZYWISTEGO (FreeRTOS)", 24, 18, 22, SKYBLUE);
+    DrawText("ELEKTROWNIA JADROWA PWR - MONITOR CZASU RZECZYWISTEGO (FreeRTOS)", 24, 18, 22, SKYBLUE);
 
     Color statusBg = (Color){34, 110, 60, 255};
     const char *statusTxt = "STAN SYSTEMU: PRACA NORMALNA";
@@ -74,10 +176,10 @@ void Gui_RenderFrame(const GuiPlantView_t *v, int *outClickedKey)
         statusTxt = "OSTRZEZENIE (WARNING): PRZEKROCZONO PROG OSTRZEGAWCZY!";
     } else if (v->xenonPhase == 1) {
         statusBg = (Color){95, 65, 150, 255};
-        statusTxt = "TEST CZARNOBYL ZATRUCIE KSENONOWE - SPADEK REAKTYWNOSCI";
+        statusTxt = "TEST CZARNOBYL (FAZA 1): ZATRUCIE KSENONOWE - SPADEK REAKTYWNOSCI";
     } else if (v->xenonPhase == 2) {
         statusBg = (Color){175, 75, 25, 255};
-        statusTxt = "TEST CZARNOBYL WYPALENIE KSENONU - GWALTOWNY SKOK MOCY!";
+        statusTxt = "TEST CZARNOBYL (FAZA 2): WYPALENIE KSENONU - GWALTOWNY SKOK MOCY!";
     }
 
     DrawRectangle(24, 52, 976, 38, statusBg);
@@ -150,19 +252,31 @@ void Gui_RenderFrame(const GuiPlantView_t *v, int *outClickedKey)
     DrawText(rtStatsLine1, 535, 474, 14, LIGHTGRAY);
     DrawText(rtStatsLine2, 535, 493, 14, SKYBLUE);
 
-    if (DrawActionButton((Rectangle){24, 540, 195, 56}, "[C] CHLODZENIE", (Color){45, 95, 155, 255})) {
+    DrawHistoryGraph(24, 532, 470, 155,
+                     "TEMPERATURA RDZENIA (WARN 310C / SCRAM 320C)",
+                     s_tempHist, s_histCount,
+                     270.0f, 335.0f, 310.0f, 320.0f,
+                     ORANGE, "C");
+
+    DrawHistoryGraph(515, 532, 485, 155,
+                     "MOC GENERATORA (TEST CZARNOBYL)",
+                     s_powerHist, s_histCount,
+                     0.0f, 1300.0f, -1.0f, -1.0f,
+                     LIME, "MW");
+
+    if (DrawActionButton((Rectangle){24, 704, 195, 56}, "[C] CHLODZENIE", (Color){45, 95, 155, 255})) {
         *outClickedKey = 'c';
     }
-    if (DrawActionButton((Rectangle){231, 540, 195, 56}, "[R] RESET SCRAM", (Color){45, 135, 85, 255})) {
+    if (DrawActionButton((Rectangle){231, 704, 195, 56}, "[R] RESET SCRAM", (Color){45, 135, 85, 255})) {
         *outClickedKey = 'r';
     }
-    if (DrawActionButton((Rectangle){438, 540, 215, 56}, "[X] TEST CZARNOBYL", (Color){130, 75, 165, 255})) {
+    if (DrawActionButton((Rectangle){438, 704, 215, 56}, "[X] TEST CZARNOBYL", (Color){130, 75, 165, 255})) {
         *outClickedKey = 'x';
     }
-    if (DrawActionButton((Rectangle){665, 540, 175, 56}, "[F] AWARIA", (Color){175, 95, 35, 255})) {
+    if (DrawActionButton((Rectangle){665, 704, 175, 56}, "[F] AWARIA", (Color){175, 95, 35, 255})) {
         *outClickedKey = 'f';
     }
-    if (DrawActionButton((Rectangle){852, 540, 148, 56}, "[Q] ZAKONCZ", (Color){175, 40, 45, 255})) {
+    if (DrawActionButton((Rectangle){852, 704, 148, 56}, "[Q] ZAKONCZ", (Color){175, 40, 45, 255})) {
         *outClickedKey = -1;
     }
 

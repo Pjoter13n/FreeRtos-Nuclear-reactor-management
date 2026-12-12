@@ -37,6 +37,7 @@
 #include "semphr.h"
 #include "stream_buffer.h"
 #include "message_buffer.h"
+#include <string.h>
 
 /*-----------------------------------------------------------*/
 

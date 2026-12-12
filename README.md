@@ -72,6 +72,12 @@ bash tools/freertos-container.sh run .
 * Polecenie `run` automatycznie zbuduje obraz, jeśli nie został wcześniej utworzony.
 * W trybie kontenerowym komendy operatora wpisuj z klawiatury i **zatwierdzaj klawiszem `Enter`**.
 
+### GUI w devcontainerze (noVNC)
+
+Devcontainer uruchamia wirtualny ekran X11 i udostępnia go przez noVNC. Po otwarciu projektu w kontenerze kliknij przekierowany port **6080** albo otwórz `http://localhost:6080/vnc.html?autoconnect=1` w przeglądarce. Uruchom symulator poleceniem `make run` w terminalu kontenera.
+
+Jeśli aplikacja zgłasza, że nie może otworzyć wyświetlacza `:99`, sprawdź logi startowe kontenera pod kątem komunikatu o błędzie Xvfb. Po zmianie plików devcontainera przebuduj i uruchom kontener ponownie, aby nowy skrypt startowy uruchomił Xvfb przed aplikacją.
+
 ### Dodatkowe opcje skryptu kontenerowego
 
 * **Wygenerowanie samych plików kontenera bez budowania obrazu:**

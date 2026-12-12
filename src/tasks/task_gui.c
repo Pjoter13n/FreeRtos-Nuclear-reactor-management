@@ -138,11 +138,16 @@ static void DrawGaugeBar(int x, int y, int w, int h, const char *title,
     DrawRectangleLines(x, y, w, h, GRAY);
 }
 
-void Gui_InitWindow(void)
+bool Gui_InitWindow(void)
 {
     SetTraceLogLevel(LOG_WARNING);
     InitWindow(1024, 780, "FreeRTOS PWR Nuclear Reactor Control Panel");
+    if (!IsWindowReady()) {
+        return false;
+    }
+
     SetTargetFPS(30);
+    return true;
 }
 
 bool Gui_ShouldClose(void)

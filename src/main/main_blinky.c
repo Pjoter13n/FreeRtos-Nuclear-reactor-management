@@ -82,7 +82,12 @@ static void vTaskGui(void *pvParameters)
     (void)pvParameters;
     GuiPlantView_t view = {0};
 
-    Gui_InitWindow();
+    if (!Gui_InitWindow())
+    {
+        safe_printf("[GUI] Nie udalo sie otworzyc okna; kontynuacja w trybie konsolowym.\n");
+        fflush(stdout);
+        vTaskDelete(NULL);
+    }
 
     while (!Gui_ShouldClose())
     {

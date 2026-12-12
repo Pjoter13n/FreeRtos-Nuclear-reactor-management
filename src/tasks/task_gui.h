@@ -24,7 +24,7 @@ typedef struct {
     double maxJitterMs;
 } GuiPlantView_t;
 
-void Gui_InitWindow(void);
+bool Gui_InitWindow(void);
 void Gui_RenderFrame(const GuiPlantView_t *view, int *outClickedKey);
 bool Gui_ShouldClose(void);
 void Gui_CloseWindow(void);

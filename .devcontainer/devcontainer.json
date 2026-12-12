@@ -4,6 +4,14 @@
         "dockerfile": "../docker/Dockerfile",
         "context": ".."
     },
+    "forwardPorts": [6080],
+    "portsAttributes": {
+        "6080": {
+            "label": "noVNC GUI",
+            "onAutoForward": "openBrowser"
+        }
+    },
+    "postStartCommand": "start-dev-display --ensure",
     // Poprawione: używamy standardowej zmiennej i ścieżki /workspaces
     "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
     "customizations": {

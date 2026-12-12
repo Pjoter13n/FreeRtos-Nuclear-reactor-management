@@ -9,6 +9,7 @@ APP_SOURCES := \
 	src/platform/platform_time.c \
 	src/tasks/tasks_safety.c \
 	src/tasks/tasks_sensors.c \
+	src/tasks/task_gui.c \
 	src/utils/code_coverage_additions.c \
 	src/utils/ring_buffer.c
 
@@ -27,8 +28,8 @@ INCLUDES := -Iconfig \
 	-I$(FREERTOS_KERNEL_DIR)/portable/ThirdParty/GCC/Posix/utils
 
 CFLAGS := -Wall -O2 -std=c11 -D_POSIX_C_SOURCE=200809L \
-	-DFREERTOS_LINUX -DENABLE_GUI=0 -DprojCOVERAGE_TEST=0 $(INCLUDES)
-LDFLAGS := -pthread -lrt -lm
+	-DFREERTOS_LINUX -DENABLE_GUI=1 -DprojCOVERAGE_TEST=0 $(INCLUDES)
+LDFLAGS := -lraylib -lGL -lm -pthread -ldl -lrt -lX11
 
 all: $(EXE)
 

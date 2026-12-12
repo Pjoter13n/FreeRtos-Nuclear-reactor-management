@@ -9,16 +9,16 @@ if [ ! -f config/FreeRTOSConfig.h ]; then
     exit 1
 fi
 
-# if git rev-parse --is-inside-work-tree >/dev/null 2>&1 &&
-#     [ -n "$(git ls-files -u -- Makefile)" ]; then
-#     printf '%s\n' "Error: refusing to overwrite an unresolved Makefile conflict." >&2
-#     exit 1
-# fi
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1 &&
+    [ -n "$(git ls-files -u -- Makefile)" ]; then
+    printf '%s\n' "Error: refusing to overwrite an unresolved Makefile conflict." >&2
+    exit 1
+fi
 
-# if [ -f Makefile ] && grep -Eq '^(<<<<<<<|=======|>>>>>>>)' Makefile; then
-#     printf '%s\n' "Error: refusing to overwrite an unresolved Makefile conflict." >&2
-#     exit 1
-# fi
+if [ -f Makefile ] && grep -Eq '^(<<<<<<<|=======|>>>>>>>)' Makefile; then
+    printf '%s\n' "Error: refusing to overwrite an unresolved Makefile conflict." >&2
+    exit 1
+fi
 
 cat > Makefile <<'MAKEFILE'
 CC := gcc
@@ -32,6 +32,7 @@ APP_SOURCES := \
 	src/platform/platform_time.c \
 	src/tasks/tasks_safety.c \
 	src/tasks/tasks_sensors.c \
+	src/tasks/task_gui.c \
 	src/utils/code_coverage_additions.c \
 	src/utils/ring_buffer.c
 
@@ -50,8 +51,8 @@ INCLUDES := -Iconfig \
 	-I$(FREERTOS_KERNEL_DIR)/portable/ThirdParty/GCC/Posix/utils
 
 CFLAGS := -Wall -O2 -std=c11 -D_POSIX_C_SOURCE=200809L \
-	-DFREERTOS_LINUX -DENABLE_GUI=0 -DprojCOVERAGE_TEST=0 $(INCLUDES)
-LDFLAGS := -pthread -lrt -lm
+	-DFREERTOS_LINUX -DENABLE_GUI=1 -DprojCOVERAGE_TEST=0 $(INCLUDES)
+LDFLAGS := -lraylib -lGL -lm -pthread -ldl -lrt -lX11
 
 all: $(EXE)
 
@@ -68,4 +69,4 @@ clean:
 .PHONY: all run clean
 MAKEFILE
 
-printf '%s\n' "Generated POSIX Makefile. Run 'make' to build the headless application."
+printf '%s\n' "Generated POSIX GUI Makefile. Run 'make' to build the application."

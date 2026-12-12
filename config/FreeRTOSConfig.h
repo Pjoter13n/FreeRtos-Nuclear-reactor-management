@@ -50,7 +50,7 @@
 #define configUSE_TICK_HOOK						1
 #define configUSE_DAEMON_TASK_STARTUP_HOOK		1
 #define configTICK_RATE_HZ						( 1000 )
-#define configTOTAL_HEAP_SIZE					( ( size_t ) ( 100 * 1024 ) )
+#define configTOTAL_HEAP_SIZE					( ( size_t ) ( 500 * 1024 ) )
 #define configMAX_TASK_NAME_LEN					( 12 )
 #define configUSE_TRACE_FACILITY				1
 #define configIDLE_SHOULD_YIELD					1

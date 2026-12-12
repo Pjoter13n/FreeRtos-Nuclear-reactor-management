@@ -4,7 +4,6 @@
 
 extern RingBuffer_t g_historyBuffer;
 
-/* --- ZADANIE ALARMOWE (Priorytet 5 - Najwyzszy) --- */
 void vTaskAlarmHandler(void *pvParameters)
 {
     (void)pvParameters;
@@ -42,7 +41,7 @@ void vTaskAlarmHandler(void *pvParameters)
     }
 }
 
-/* --- CALLBACK TIMERA PROGRAMOWEGO (Wymaganie F9) --- */
+
 void prvSupervisorTimerCallback(TimerHandle_t xTimer)
 {
     (void)xTimer;
@@ -52,7 +51,6 @@ void prvSupervisorTimerCallback(TimerHandle_t xTimer)
     }
 }
 
-/* --- ZADANIE NADZORU SYSTEMU (Priorytet 2) --- */
 void vTaskWatchdogSupervisor(void *pvParameters)
 {
     (void)pvParameters;
@@ -68,11 +66,11 @@ void vTaskWatchdogSupervisor(void *pvParameters)
 
             if (currentGen == lastGeneratedSnapshot)
             {
-                safe_printf("[WATCHDOG ALERT - F9] Brak nowych pomiarow z czujnikow w ciagu %d ms!\n", WATCHDOG_PERIOD_MS);
+                safe_printf("[WATCHDOG ALERT] Brak nowych pomiarow z czujnikow w ciagu %d ms!\n", WATCHDOG_PERIOD_MS);
             }
             else if (waitingInQueue >= (MEAS_QUEUE_LENGTH - 1))
             {
-                safe_printf("[WATCHDOG WARN - F9] Kolejka pomiarowa prawie pelna (%lu/%d)!\n",
+                safe_printf("[WATCHDOG WARN] Kolejka pomiarowa prawie pelna (%lu/%d)!\n",
                             (unsigned long)waitingInQueue, MEAS_QUEUE_LENGTH);
             }
 
@@ -81,7 +79,6 @@ void vTaskWatchdogSupervisor(void *pvParameters)
     }
 }
 
-/* --- POMOCNICZA FUNKCJA STATUSU SYSTEMU --- */
 static void print_full_system_status(void)
 {
     PlantState_t snap;
@@ -91,7 +88,7 @@ static void print_full_system_status(void)
         xSemaphoreGive(xPlantStateMutex);
     }
 
-    safe_printf("\n--- STATUS ELEKTROWNI PWR & STATYSTYKI (F5 / F8 / F10 / E1 / E2) ---\n");
+    safe_printf("\n--- STATUS ELEKTROWNI PWR & STATYSTYKI ---\n");
     safe_printf("  Obieg pierwotny: T = %.1f C | P = %.2f MPa | Przeplyw = %.0f%%\n",
                 snap.coreTemp, snap.primaryPressure, snap.coolantFlow);
     safe_printf("  Obieg wtorny:    Turbina = %.0f RPM [%s] | Generator = %.0f MW [%s]\n",
@@ -111,7 +108,7 @@ static void print_full_system_status(void)
                 (unsigned long)g_stats.warningCount,
                 (unsigned long)g_stats.alarmCount,
                 g_stats.lastAlarmLatencyMs);
-    safe_printf("  Wydajnosc RTOS:  [E2] Jitter avg=%.4f ms, max=%.4f ms | Kontrole Watchdog=%lu\n",
+    safe_printf("  Wydajnosc RTOS:  Jitter avg=%.4f ms, max=%.4f ms | Kontrole Watchdog=%lu\n",
                 g_stats.avgJitterMs,
                 g_stats.maxJitterMs,
                 (unsigned long)g_stats.watchdogChecks);
@@ -119,7 +116,6 @@ static void print_full_system_status(void)
     safe_printf("--------------------------------------------------------------------\n\n");
 }
 
-/* --- ZADANIE OPERATORA UI (Priorytet 1) --- */
 void vTaskOperatorUI(void *pvParameters)
 {
     (void)pvParameters;
@@ -178,7 +174,7 @@ void vTaskOperatorUI(void *pvParameters)
                     }
                     else
                     {
-                        safe_printf("\n>>> [OPERATOR ODMOWA] Temp (%.1f C) nadal za wysoka! Wlacz chlodzenie [c]. <<<\n\n",
+                        safe_printf("\n>>> [OPERATOR ODMOWA] Temp (%.1f C) nadal za wysoka! Wlacz chlodzenie [c] za chwile. <<<\n\n",
                                     g_plantState.coreTemp);
                     }
                     xSemaphoreGive(xPlantStateMutex);
@@ -216,7 +212,7 @@ void vTaskOperatorUI(void *pvParameters)
             case 'f':
             case 'F':
                 g_sensorFreezeFault = !g_sensorFreezeFault;
-                safe_printf("\n>>> [TEST WATCHDOG F9] Symulacja zawieszenia czujnikow: %s <<<\n\n",
+                safe_printf("\n>>> [TEST WATCHDOG] Symulacja zawieszenia czujnikow: %s <<<\n\n",
                             g_sensorFreezeFault ? "AWARIA (brak probek)" : "NAPRAWIONO");
                 break;
 
@@ -225,7 +221,6 @@ void vTaskOperatorUI(void *pvParameters)
             }
         }
 
-        /* Sztuczne obciążenie CPU w zadaniu niskiego priorytetu (Eksperyment B / E2) */
         if (g_cpuOverloadMode)
         {
             volatile uint32_t dummy = 0;

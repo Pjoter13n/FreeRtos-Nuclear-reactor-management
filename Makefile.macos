@@ -1,0 +1,43 @@
+BUILD_DIR := ./build-macos
+CC := clang
+RAYLIB_PREFIX := $(shell brew --prefix raylib 2>/dev/null || echo /opt/homebrew)
+
+CFLAGS := -O0 -g3 -Wall -Wextra -c -DENABLE_GUI=1 -DprojCOVERAGE_TEST=0 -I$(RAYLIB_PREFIX)/include
+LD := $(CC)
+LDFLAGS := -L$(RAYLIB_PREFIX)/lib -lraylib -lpthread -framework OpenGL -framework Cocoa -framework IOKit -framework CoreVideo
+EXE := $(BUILD_DIR)/RTOSDemo
+
+FREERTOS_KERNEL_DIR := $(abspath ../../Source)
+FREERTOS_KERNEL_BUILD_DIR := $(BUILD_DIR)/FreeRTOS-Kernel
+
+FREERTOS_KERNEL_INCLUDE_DIRS := -I $(FREERTOS_KERNEL_DIR)/include \
+                                -I $(FREERTOS_KERNEL_DIR)/portable/ThirdParty/GCC/Posix \
+                                -I $(FREERTOS_KERNEL_DIR)/portable/ThirdParty/GCC/Posix/utils \
+                                -I ./config
+
+FREERTOS_KERNEL_SOURCES := $(wildcard $(FREERTOS_KERNEL_DIR)/*.c) \
+                           $(FREERTOS_KERNEL_DIR)/portable/MemMang/heap_3.c \
+                           $(FREERTOS_KERNEL_DIR)/portable/ThirdParty/GCC/Posix/port.c \
+                           $(FREERTOS_KERNEL_DIR)/portable/ThirdParty/GCC/Posix/utils/wait_for_event.c
+
+FREERTOS_KERNEL_OBJS := $(patsubst %.c,$(FREERTOS_KERNEL_BUILD_DIR)/%.o,$(notdir $(FREERTOS_KERNEL_SOURCES)))
+
+MAIN_BUILD_DIR := $(BUILD_DIR)/main
+MAIN_INCLUDE_DIRS := -I ./config -I ./src/main -I ./src/platform -I ./src/tasks -I ./src/utils
+MAIN_SOURCES := $(wildcard ./src/main/*.c) $(wildcard ./src/platform/*.c) $(wildcard ./src/tasks/*.c) $(wildcard ./src/utils/*.c)
+MAIN_SOURCES := $(filter-out ./src/main/main.c ./src/main/main_full.c, $(MAIN_SOURCES))
+MAIN_OBJS := $(patsubst %.c,$(MAIN_BUILD_DIR)/%.o,$(notdir $(MAIN_SOURCES)))
+
+$(EXE): $(MAIN_OBJS) $(FREERTOS_KERNEL_OBJS)
+	$(LD) -o $@ $^ $(LDFLAGS)
+
+$(MAIN_OBJS): %.o: $(MAIN_SOURCES)
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(MAIN_INCLUDE_DIRS) $(FREERTOS_KERNEL_INCLUDE_DIRS) -o $@ $(filter %$(notdir $(patsubst %.o,%.c,$@)), $^)
+
+$(FREERTOS_KERNEL_OBJS): %.o: $(FREERTOS_KERNEL_SOURCES)
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(FREERTOS_KERNEL_INCLUDE_DIRS) -o $@ $(filter %$(notdir $(patsubst %.o,%.c,$@)), $^)
+
+clean:
+	rm -rf $(BUILD_DIR)

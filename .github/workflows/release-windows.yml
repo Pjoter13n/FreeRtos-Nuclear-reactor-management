@@ -1,0 +1,71 @@
+name: Build and Release Windows GUI
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - name: Clone FreeRTOS base repository
+        shell: bash
+        run: |
+          git clone --depth 1 https://github.com/FreeRTOS/FreeRTOS.git freertos-root
+          cd freertos-root
+          git submodule update --init --depth 1 FreeRTOS/Source
+          git submodule update --init --depth 1 FreeRTOS-Plus/Source/FreeRTOS-Plus-Trace || true
+          rm -rf FreeRTOS/Demo/WIN32-MingW
+
+      - name: Checkout project into WIN32-MingW
+        uses: actions/checkout@v4
+        with:
+          path: freertos-root/FreeRTOS/Demo/WIN32-MingW
+
+      - name: Setup MSYS2 (UCRT64 + Raylib)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-raylib
+            make
+            zip
+
+      - name: Build RTOSDemo (GUI)
+        run: |
+          cd freertos-root/FreeRTOS/Demo/WIN32-MingW
+          make -f Makefile.mingw clean
+          make -f Makefile.mingw
+
+      - name: Package EXE and DLLs
+        run: |
+          cd freertos-root/FreeRTOS/Demo/WIN32-MingW
+          rm -rf release
+          mkdir -p release
+          cp build/RTOSDemo.exe release/
+          ldd build/RTOSDemo.exe | awk '/\/ucrt64\/bin\// {print $3}' | xargs -r -I{} cp -v '{}' release/
+          cd release
+          zip -r ../FreeRTOS-PWR-Simulator-Windows-x64.zip .
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FreeRTOS-PWR-Simulator-Windows-x64
+          path: freertos-root/FreeRTOS/Demo/WIN32-MingW/FreeRTOS-PWR-Simulator-Windows-x64.zip
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: freertos-root/FreeRTOS/Demo/WIN32-MingW/FreeRTOS-PWR-Simulator-Windows-x64.zip

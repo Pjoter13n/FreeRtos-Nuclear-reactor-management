@@ -1,6 +1,13 @@
 #include <stdarg.h>
 #include "plant_config.h"
 #include "../utils/ring_buffer.h"
+#ifndef ENABLE_GUI
+#define ENABLE_GUI 1
+#endif
+
+#if ( ENABLE_GUI == 1 )
+#include "../tasks/task_gui.h"
+#endif
 
 extern void vTaskSensors(void *pvParameters);
 extern void vTaskDataLogger(void *pvParameters);
@@ -69,6 +76,60 @@ void print_heap_stats(const char *tag)
                 (unsigned int)xPortGetFreeHeapSize(),
                 (unsigned int)xPortGetMinimumEverFreeHeapSize());
 }
+#if ( ENABLE_GUI == 1 )
+static void vTaskGui(void *pvParameters)
+{
+    (void)pvParameters;
+    GuiPlantView_t view = {0};
+
+    Gui_InitWindow();
+
+    while (!Gui_ShouldClose())
+    {
+        if (xPlantStateMutex != NULL && xSemaphoreTake(xPlantStateMutex, pdMS_TO_TICKS(20)) == pdTRUE)
+        {
+            view.coreTemp = g_plantState.coreTemp;
+            view.primaryPressure = g_plantState.primaryPressure;
+            view.coolantFlow = g_plantState.coolantFlow;
+            view.turbineRpm = g_plantState.turbineRpm;
+            view.genPowerMW = g_plantState.genPowerMW;
+            view.coolingOn = (g_plantState.coolingState == DEVICE_ON);
+            view.turbineOn = (g_plantState.turbineState == DEVICE_ON);
+            view.genOn = (g_plantState.genState == DEVICE_ON);
+            view.warningActive = g_plantState.warningActive;
+            view.alarmActive = g_plantState.alarmActive;
+            view.xenonPhase = g_plantState.xenonPhase;
+
+            view.generatedCount = g_stats.generatedCount;
+            view.queueDroppedCount = g_stats.queueDroppedCount;
+            view.alarmCount = g_stats.alarmCount;
+            view.lastAlarmLatencyMs = g_stats.lastAlarmLatencyMs;
+            view.maxJitterMs = g_stats.maxJitterMs;
+
+            xSemaphoreGive(xPlantStateMutex);
+        }
+
+int clickedKey = 0;
+        Gui_RenderFrame(&view, &clickedKey);
+        if (clickedKey == -1)
+        {
+            break;
+        }
+        if (clickedKey != 0)
+        {
+            atomic_store(&g_lastKeyPressed, clickedKey);
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(33)); 
+    }
+
+    Gui_CloseWindow();
+    safe_printf("\n[SYSTEM] Zamykanie symulacji z poziomu panelu GUI...\n");
+    fflush(stdout);
+    exit(0);
+}
+#endif
+
 
 void main_blinky(void)
 {
@@ -96,10 +157,17 @@ void main_blinky(void)
     BaseType_t s3 = xTaskCreate(vTaskDataLogger, "Logger", configMINIMAL_STACK_SIZE * 2, NULL, 3, &xLoggerHandle);
     BaseType_t s4 = xTaskCreate(vTaskWatchdogSupervisor, "Watchdog", configMINIMAL_STACK_SIZE * 2, NULL, 2, &xWatchdogHandle);
     BaseType_t s5 = xTaskCreate(vTaskOperatorUI, "OpUI", configMINIMAL_STACK_SIZE * 2, NULL, 1, &xUIHandle);
+    #if ( ENABLE_GUI == 1 )
+    BaseType_t s6 = xTaskCreate(vTaskGui, "GuiTask", configMINIMAL_STACK_SIZE * 8, NULL, 1, NULL);
+    #endif
 
     if (!xConsoleMutex || !xPlantStateMutex || !xHistoryMutex || !xAlarmSem || !xWatchdogSem ||
         !xMeasQueue || !xSupervisorTimer ||
-        s1 != pdPASS || s2 != pdPASS || s3 != pdPASS || s4 != pdPASS || s5 != pdPASS)
+        s1 != pdPASS || s2 != pdPASS || s3 != pdPASS || s4 != pdPASS || s5 != pdPASS
+    #if ( ENABLE_GUI == 1 )
+        || s6 != pdPASS
+    #endif
+    )
     {
         printf("[CRITICAL ERROR] Nie udalo sie zaalokowac zasobow FreeRTOS! Zatrzymanie systemu.\n");
         for (;;)

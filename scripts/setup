@@ -1,140 +1,71 @@
-#!/bin/bash
-# setup.sh - Agresywna warstwa kompatybilności (Windows + Tracealyzer + Linux)
+#!/bin/sh
+set -eu
 
-echo "🚀 Przygotowywanie ekstremalnej warstwy kompatybilności..."
+PROJECT_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$PROJECT_ROOT"
 
-# 1. Sprawdzenie FreeRTOSConfig.h
-if ! find . -name "FreeRTOSConfig.h" | grep -q "."; then
-    echo "❌ Błąd: Nie znaleziono FreeRTOSConfig.h!"
+if [ ! -f config/FreeRTOSConfig.h ]; then
+    printf '%s\n' "Error: config/FreeRTOSConfig.h was not found." >&2
     exit 1
 fi
 
-# 2. Tworzenie agresywnej warstwy kompatybilności (config/compat.h)
-mkdir -p config
-cat <<'EOF' > config/compat.h
-/* 
- * AGRESYWNA WARSTWA KOMPATYBILNOŚCI (Stubs/Mocks)
- * Naprawia błędy Windows API i Tracealyzer na Linuxie bez dotykania kodu źródłowego.
- */
-#ifndef COMPAT_H
-#define COMPAT_H
+# if git rev-parse --is-inside-work-tree >/dev/null 2>&1 &&
+#     [ -n "$(git ls-files -u -- Makefile)" ]; then
+#     printf '%s\n' "Error: refusing to overwrite an unresolved Makefile conflict." >&2
+#     exit 1
+# fi
 
-// --- 1. Standardy C i Systemowe ---
-#include <string.h>
-#include <stdlib.h>
-#include <stdio.h>
-#include <unistd.h>    // Dla usleep
-#include <pthread.h>  // Dla wątków
-#include <stddef.h>    // Dla offsetof
+# if [ -f Makefile ] && grep -Eq '^(<<<<<<<|=======|>>>>>>>)' Makefile; then
+#     printf '%s\n' "Error: refusing to overwrite an unresolved Makefile conflict." >&2
+#     exit 1
+# fi
 
-// --- 2. Naprawa FreeRTOS Config ---
-#ifndef projCOVERAGE_TEST
-#define projCOVERAGE_MACRO_FIX 0
-#define projCOVERAGE_TEST 0
-#endif
-
-// --- 3. Emulacja Windows API (Win32 to Linux) ---
-typedef unsigned long DWORD;
-typedef void* HANDLE;
-#define WINAPI 
-#define NULL ((void*)0)
-
-// Mockowanie funkcji Windowsowych
-static inline DWORD GetLastError() { return 0; }
-
-// Stub dla CreateThread (w Linuxie używamy pthread, ale robimy dummy, by nie wywalało)
-static inline HANDLE CreateThread(void* lpAttr, size_t dwStackSize, void* lpStartAddress, void* lpParameter, unsigned long dwCreationFlags, HANDLE* lpThreadId) {
-    return (HANDLE)0; 
-}
-
-static inline int SetThreadAffinityMask(HANDLE hThread, unsigned long dwAffinityMask) {
-    return 1;
-}
-
-// --- 4. Emulacja Tracealyzer (Tracealyzer Stubs) ---
-#define TRC_SUCCESS 0
-#define TRC_START 1
-#define TRC_STOP  0
-#define RecorderDataPtr ((void*)0)
-#define RecorderDataType (int)0
-
-static inline int xTraceInitialize() { return 0; }
-static inline int xTraceEnable(int mode) { return 0; }
-static inline int xTraceDisable() { return 0; }
-
-// --- 5. Naprawa brakujących typów w strukturach ---
-typedef struct {
-    long long QuadPart;
-} LARGE_INTEGER;
-
-#define QueryPerformanceCounter(lp) ((int)0)
-#define QueryPerformanceFrequency(lp) ((int)1)
-
-#endif
-EOF
-
-# 3. Naprawa błędu "BlockQ.h: No such file or directory"
-# Tworzymy pusty plik, żeby kompilator nie przestał działać.
-touch BlockQ.h
-
-# 4. Naprawa błędu "conio.h"
-touch conio.h
-
-# 5. Generowanie Makefile (z poprawionym CFLAGS)
-cat <<'EOF' > Makefile
-APP_SOURCES := $(shell find . -name "*.c" \
-    -not -path "./build/*" \
-    -not -path "./docker/*" \
-    -not -path "./scripts/*" \
-    -not -path "./tools/*" \
-    -not -path "./Trace_Recorder_CA/*" \
-    -printf "%p ")
-
-INCLUDE_DIRS := $(shell find . -name "*.h" \
-    -not -path "./build/*" \
-    -not -path "./docker/*" \
-    -exec dirname {} \; | sort -u)
-
-INCLUDES := $(addprefix -I,$(INCLUDE_DIRS))
-
+cat > Makefile <<'MAKEFILE'
 CC := gcc
+BUILD_DIR := build
+EXE := $(BUILD_DIR)/rtos_app
+FREERTOS_KERNEL_DIR ?= /opt/FreeRTOS-Kernel
 
-# KLUCZ: -include config/compat.h wstrzykuje poprawki do KAŻDEGO pliku .c
-CFLAGS := -Wall -O2 -std=c11 -D_POSIX_C_SOURCE=200809L -DFREERTOS_LINUX \
-          -include config/compat.h $(INCLUDES)
+APP_SOURCES := \
+	src/main/main_linux.c \
+	src/main/main_blinky.c \
+	src/platform/platform_time.c \
+	src/tasks/tasks_safety.c \
+	src/tasks/tasks_sensors.c \
+	src/utils/code_coverage_additions.c \
+	src/utils/ring_buffer.c
 
-LDFLAGS := -lpthread -lrt -lm
-KERNEL_DIR := /opt/FreeRTOS-Kernel
-KERNEL_SOURCES := \
-    $(wildcard $(KERNEL_DIR)/tasks.c) \
-    $(wildcard $(KERNEL_DIR)/queue.c) \
-    $(wildcard $(KERNEL_DIR)/list.c) \
-    $(wildcard $(KERNEL_DIR)/portable/MemMang/heap_4.c) \
-    $(wildcard $(KERNEL_DIR)/portable/ThirdParty/GCC/Posix/port.c) \
-    $(wildcard $(KERNEL_DIR)/portable/ThirdParty/GCC/Posix/utils/wait_for_event.c)
+KERNEL_SOURCES := $(wildcard $(FREERTOS_KERNEL_DIR)/*.c) \
+	$(FREERTOS_KERNEL_DIR)/portable/MemMang/heap_4.c \
+	$(FREERTOS_KERNEL_DIR)/portable/ThirdParty/GCC/Posix/port.c \
+	$(FREERTOS_KERNEL_DIR)/portable/ThirdParty/GCC/Posix/utils/wait_for_event.c
 
-KERNEL_CFLAGS := -I$(KERNEL_DIR)/include -I$(KERNEL_DIR)/portable/ThirdParty/GCC/Posix -I$(KERNEL_DIR)/portable/ThirdParty/GCC/Posix/utils
+INCLUDES := -Iconfig \
+	-Isrc/main \
+	-Isrc/platform \
+	-Isrc/tasks \
+	-Isrc/utils \
+	-I$(FREERTOS_KERNEL_DIR)/include \
+	-I$(FREERTOS_KERNEL_DIR)/portable/ThirdParty/GCC/Posix \
+	-I$(FREERTOS_KERNEL_DIR)/portable/ThirdParty/GCC/Posix/utils
 
-EXE := rtos_app
-all: build/$(EXE)
+CFLAGS := -Wall -O2 -std=c11 -D_POSIX_C_SOURCE=200809L \
+	-DFREERTOS_LINUX -DENABLE_GUI=0 -DprojCOVERAGE_TEST=0 $(INCLUDES)
+LDFLAGS := -pthread -lrt -lm
 
-build/$(EXE): $(APP_SOURCES) $(KERNEL_SOURCES)
-    @mkdir -p build
-    @echo "📦 Kompilowanie plików..."
-    @$(CC) $(CFLAGS) $(KERNEL_CFLAGS) $(APP_SOURCES) $(KERNEL_SOURCES) -o build/$(EXE) $(LDFLAGS)
-    @echo "✅ Sukces! Plik binarny: build/$(EXE)"
+all: $(EXE)
 
-run: build/$(EXE)
-    ./build/$(EXE)
+$(EXE): $(APP_SOURCES) $(KERNEL_SOURCES) config/FreeRTOSConfig.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) $(APP_SOURCES) $(KERNEL_SOURCES) -o $@ $(LDFLAGS)
+
+run: $(EXE)
+	./$(EXE)
 
 clean:
-    rm -rf build config conio.h BlockQ.h
+	rm -rf $(BUILD_DIR)
 
 .PHONY: all run clean
-EOF
+MAKEFILE
 
-# 6. Uniwersalna naprawa TABów (działa na Linux i macOS/Perl)
-perl -pi -e 's/^    /\t/' Makefile
-
-echo "✅ Gotowe! System został 'załatany' warstwą kompatybilności."
-echo "💡 Teraz 'make' przejdzie przez błędy Windows/Tracealyzer używając stubów."
+printf '%s\n' "Generated POSIX Makefile. Run 'make' to build the headless application."

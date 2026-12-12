@@ -1,49 +1,45 @@
-APP_SOURCES := $(shell find . -name "*.c" \
-	-not -path "./build/*" \
-	-not -path "./docker/*" \
-	-not -path "./scripts/*" \
-	-not -path "./tools/*" \
-	-not -path "./Trace_Recorder_CA/*" \
-	-printf "%p ")
-
-INCLUDE_DIRS := $(shell find . -name "*.h" \
-	-not -path "./build/*" \
-	-not -path "./docker/*" \
-	-exec dirname {} \; | sort -u)
-
-INCLUDES := $(addprefix -I,$(INCLUDE_DIRS))
-
 CC := gcc
+BUILD_DIR := build
+EXE := $(BUILD_DIR)/rtos_app
+FREERTOS_KERNEL_DIR ?= /opt/FreeRTOS-Kernel
 
-# KLUCZ: -include config/compat.h wstrzykuje poprawki do KAŻDEGO pliku .c
-CFLAGS := -Wall -O2 -std=c11 -D_POSIX_C_SOURCE=200809L -DFREERTOS_LINUX \
-	      -include config/compat.h $(INCLUDES)
+APP_SOURCES := \
+	src/main/main_linux.c \
+	src/main/main_blinky.c \
+	src/platform/platform_time.c \
+	src/tasks/tasks_safety.c \
+	src/tasks/tasks_sensors.c \
+	src/utils/code_coverage_additions.c \
+	src/utils/ring_buffer.c
 
-LDFLAGS := -lpthread -lrt -lm
-KERNEL_DIR := /opt/FreeRTOS-Kernel
-KERNEL_SOURCES := \
-	$(wildcard $(KERNEL_DIR)/tasks.c) \
-	$(wildcard $(KERNEL_DIR)/queue.c) \
-	$(wildcard $(KERNEL_DIR)/list.c) \
-	$(wildcard $(KERNEL_DIR)/portable/MemMang/heap_4.c) \
-	$(wildcard $(KERNEL_DIR)/portable/ThirdParty/GCC/Posix/port.c) \
-	$(wildcard $(KERNEL_DIR)/portable/ThirdParty/GCC/Posix/utils/wait_for_event.c)
+KERNEL_SOURCES := $(wildcard $(FREERTOS_KERNEL_DIR)/*.c) \
+	$(FREERTOS_KERNEL_DIR)/portable/MemMang/heap_4.c \
+	$(FREERTOS_KERNEL_DIR)/portable/ThirdParty/GCC/Posix/port.c \
+	$(FREERTOS_KERNEL_DIR)/portable/ThirdParty/GCC/Posix/utils/wait_for_event.c
 
-KERNEL_CFLAGS := -I$(KERNEL_DIR)/include -I$(KERNEL_DIR)/portable/ThirdParty/GCC/Posix -I$(KERNEL_DIR)/portable/ThirdParty/GCC/Posix/utils
+INCLUDES := -Iconfig \
+	-Isrc/main \
+	-Isrc/platform \
+	-Isrc/tasks \
+	-Isrc/utils \
+	-I$(FREERTOS_KERNEL_DIR)/include \
+	-I$(FREERTOS_KERNEL_DIR)/portable/ThirdParty/GCC/Posix \
+	-I$(FREERTOS_KERNEL_DIR)/portable/ThirdParty/GCC/Posix/utils
 
-EXE := rtos_app
-all: build/$(EXE)
+CFLAGS := -Wall -O2 -std=c11 -D_POSIX_C_SOURCE=200809L \
+	-DFREERTOS_LINUX -DENABLE_GUI=0 -DprojCOVERAGE_TEST=0 $(INCLUDES)
+LDFLAGS := -pthread -lrt -lm
 
-build/$(EXE): $(APP_SOURCES) $(KERNEL_SOURCES)
-	@mkdir -p build
-	@echo "📦 Kompilowanie plików..."
-	@$(CC) $(CFLAGS) $(KERNEL_CFLAGS) $(APP_SOURCES) $(KERNEL_SOURCES) -o build/$(EXE) $(LDFLAGS)
-	@echo "✅ Sukces! Plik binarny: build/$(EXE)"
+all: $(EXE)
 
-run: build/$(EXE)
-	./build/$(EXE)
+$(EXE): $(APP_SOURCES) $(KERNEL_SOURCES) config/FreeRTOSConfig.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) $(APP_SOURCES) $(KERNEL_SOURCES) -o $@ $(LDFLAGS)
+
+run: $(EXE)
+	./$(EXE)
 
 clean:
-	rm -rf build config conio.h BlockQ.h
+	rm -rf $(BUILD_DIR)
 
 .PHONY: all run clean

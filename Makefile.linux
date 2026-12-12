@@ -1,0 +1,49 @@
+BUILD_DIR := ./build-linux
+STUBS_DIR := $(BUILD_DIR)/stubs
+STUB_FILES := $(STUBS_DIR)/trcRecorder.h $(STUBS_DIR)/FreeRTOSConfig.h
+CC := gcc
+
+FREERTOS_KERNEL_DIR ?= $(abspath ../../Source)
+FREERTOS_KERNEL_BUILD_DIR := $(BUILD_DIR)/FreeRTOS-Kernel
+
+CFLAGS := -O0 -g3 -Wall -Wextra -c -DENABLE_GUI=1 -DprojCOVERAGE_TEST=0 -I $(STUBS_DIR)
+LD := $(CC)
+LDFLAGS := -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
+EXE := $(BUILD_DIR)/RTOSDemo
+
+FREERTOS_KERNEL_INCLUDE_DIRS := -I $(FREERTOS_KERNEL_DIR)/include \
+                                -I $(FREERTOS_KERNEL_DIR)/portable/ThirdParty/GCC/Posix \
+                                -I $(FREERTOS_KERNEL_DIR)/portable/ThirdParty/GCC/Posix/utils \
+                                -I ./config
+
+FREERTOS_KERNEL_SOURCES := $(wildcard $(FREERTOS_KERNEL_DIR)/*.c) \
+                           $(FREERTOS_KERNEL_DIR)/portable/MemMang/heap_4.c \
+                           $(FREERTOS_KERNEL_DIR)/portable/ThirdParty/GCC/Posix/port.c \
+                           $(FREERTOS_KERNEL_DIR)/portable/ThirdParty/GCC/Posix/utils/wait_for_event.c
+
+FREERTOS_KERNEL_OBJS := $(patsubst %.c,$(FREERTOS_KERNEL_BUILD_DIR)/%.o,$(notdir $(FREERTOS_KERNEL_SOURCES)))
+
+MAIN_BUILD_DIR := $(BUILD_DIR)/main
+MAIN_INCLUDE_DIRS := -I ./config -I ./src/main -I ./src/platform -I ./src/tasks -I ./src/utils
+MAIN_SOURCES := $(wildcard ./src/main/*.c) $(wildcard ./src/platform/*.c) $(wildcard ./src/tasks/*.c) $(wildcard ./src/utils/*.c)
+MAIN_SOURCES := $(filter-out ./src/main/main.c ./src/main/main_full.c ./src/utils/Run-time-stats-utils.c, $(MAIN_SOURCES))
+MAIN_OBJS := $(patsubst %.c,$(MAIN_BUILD_DIR)/%.o,$(notdir $(MAIN_SOURCES)))
+
+$(EXE): $(MAIN_OBJS) $(FREERTOS_KERNEL_OBJS)
+	$(LD) -o $@ $^ $(LDFLAGS)
+
+$(STUB_FILES):
+	mkdir -p $(STUBS_DIR)
+	printf '#ifndef TRC_RECORDER_H\n#define TRC_RECORDER_H\n#endif\n' > $(STUBS_DIR)/trcRecorder.h
+	printf '#ifndef STUB_FREERTOS_CONFIG_H\n#define STUB_FREERTOS_CONFIG_H\n#include_next "FreeRTOSConfig.h"\n#undef configUSE_PORT_OPTIMISED_TASK_SELECTION\n#define configUSE_PORT_OPTIMISED_TASK_SELECTION 0\n#undef configMINIMAL_STACK_SIZE\n#define configMINIMAL_STACK_SIZE ( ( unsigned short ) 2048 )\n#undef configTIMER_TASK_STACK_DEPTH\n#define configTIMER_TASK_STACK_DEPTH 2048\n#undef configTOTAL_HEAP_SIZE\n#define configTOTAL_HEAP_SIZE ( ( size_t ) ( 512 * 1024 ) )\n#endif\n' > $(STUBS_DIR)/FreeRTOSConfig.h
+
+$(MAIN_OBJS): %.o: $(MAIN_SOURCES) $(STUB_FILES)
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(MAIN_INCLUDE_DIRS) $(FREERTOS_KERNEL_INCLUDE_DIRS) -o $@ $(filter %$(notdir $(patsubst %.o,%.c,$@)), $^)
+
+$(FREERTOS_KERNEL_OBJS): %.o: $(FREERTOS_KERNEL_SOURCES) $(STUB_FILES)
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(FREERTOS_KERNEL_INCLUDE_DIRS) -o $@ $(filter %$(notdir $(patsubst %.o,%.c,$@)), $^)
+
+clean:
+	rm -rf $(BUILD_DIR)

@@ -49,7 +49,7 @@ void vTaskSensors(void *pvParameters)
             const float dt = (float)SENSORS_PERIOD_MS / 1000.0f;
             float noise = ((rand() % 21) - 10) * 0.05f;
 
-            /* Inicjalizacja domyslnej pozycji pretow przy pierwszym uruchomieniu */
+     
             if (g_plantState.controlRodPositionPct == 0.0f &&
                 g_plantState.targetRodPositionPct == 0.0f &&
                 !g_plantState.alarmActive &&
@@ -62,8 +62,7 @@ void vTaskSensors(void *pvParameters)
             if (g_plantState.xenonPhase == 1)
             {
                 g_plantState.xenonTimerTicks++;
-                g_plantState.targetRodPositionPct = 10.0f; /* Kompensacja zatrucia Xe - wyciaganie pretow */
-
+                g_plantState.targetRodPositionPct = 10.0f; 
                 if (g_plantState.coreTemp > 245.0f)
                     g_plantState.coreTemp -= 1.3f;
 
@@ -117,7 +116,6 @@ void vTaskSensors(void *pvParameters)
                 if (g_plantState.coolantFlow > 100.0f)
                     g_plantState.coolantFlow = 100.0f;
 
-                /* Bezwladnosc cieplna: dopoki prety nie wejda gleboko w rdzen, moc resztkowa podbija T */
                 float rodFactor = g_plantState.controlRodPositionPct / 100.0f;
                 float residualHeat = 0.9f * (1.0f - rodFactor);
                 float eccsCooling = 2.4f * rodFactor;
@@ -174,9 +172,7 @@ void vTaskSensors(void *pvParameters)
 
                 g_plantState.primaryPressure = 10.0f + (g_plantState.coreTemp * 0.018f) + (noise * 0.1f);
             }
-
-            /* Fizyczny ruch pretow kontrolnych ze skonczona predkoscia */
-            if (g_plantState.controlRodPositionPct < g_plantState.targetRodPositionPct)
+   if (g_plantState.controlRodPositionPct < g_plantState.targetRodPositionPct)
             {
                 g_plantState.controlRodPositionPct += ROD_INSERT_SPEED_PCT_PER_SEC * dt;
                 if (g_plantState.controlRodPositionPct > g_plantState.targetRodPositionPct)
@@ -208,7 +204,6 @@ void vTaskSensors(void *pvParameters)
                     g_plantState.turbineRpm = 0.0f;
             }
 
-            /* 3. Generator elektryczny [MW] */
             if (g_plantState.genState == DEVICE_ON && g_plantState.turbineRpm > 2500.0f)
             {
                 g_plantState.genPowerMW = (g_plantState.turbineRpm / 3000.0f) * 1000.0f + (noise * 8.0f);
@@ -218,7 +213,6 @@ void vTaskSensors(void *pvParameters)
                 g_plantState.genPowerMW = 0.0f;
             }
 
-            /* 4A. POZIOM 1: Sprawdzanie progu ostrzegawczego (WARNING) */
             bool warnCondition = (g_plantState.coreTemp >= TEMP_WARN_THRESHOLD ||
                                   g_plantState.primaryPressure >= PRESS_WARN_THRESHOLD ||
                                   g_plantState.coolantFlow < FLOW_WARN_THRESHOLD);

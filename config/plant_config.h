@@ -13,17 +13,15 @@
 #include "queue.h"
 #include "timers.h"
 
-/* --- PARAMETRY SYMULACJI I EKSPERYMENTÓW --- */
 #define SENSORS_PERIOD_MS       200
 #define LOGGER_PERIOD_MS        500
 #define WATCHDOG_PERIOD_MS      1000
 #define UI_PERIOD_MS            150
 
-#define MEAS_QUEUE_LENGTH       5     // Zmieniaj w Eksperymencie A (np. 2 vs 5 vs 10)
-#define RING_BUFFER_CAPACITY    10    // Pojemność historii pomiarów (F4)
-#define RING_OVERWRITE_ON_FULL  1     // 1 = nadpisuj najstarszy, 0 = odrzucaj nowy (F4/F5)
+#define MEAS_QUEUE_LENGTH       5     
+#define RING_BUFFER_CAPACITY    10    
+#define RING_OVERWRITE_ON_FULL  1    
 
-/* --- DWUSTOPNIOWE PROGI BEZPIECZENSTWA (WARNING -> SCRAM) --- */
 #define TEMP_WARN_THRESHOLD     310.0f
 #define TEMP_ALARM_THRESHOLD    320.0f
 
@@ -32,11 +30,9 @@
 
 #define FLOW_WARN_THRESHOLD     50.0f
 
-/* --- DYNAMIKA PRETOW KONTROLNYCH --- */
-#define ROD_INSERT_SPEED_PCT_PER_SEC    8.5f   // ~11.2 s na pelny zrzut z 5% do 100%
-#define ROD_WITHDRAW_SPEED_PCT_PER_SEC  12.0f  // ~8.3 s na wyciagniecie pretow
+#define ROD_INSERT_SPEED_PCT_PER_SEC    8.5f   
+#define ROD_WITHDRAW_SPEED_PCT_PER_SEC  12.0f  
 
-/* --- TYPY DANYCH ELEKTROWNI (PWR) --- */
 typedef enum {
     DEVICE_OFF = 0,
     DEVICE_ON  = 1
@@ -82,7 +78,6 @@ typedef struct {
     uint32_t watchdogChecks;    // Liczba wykonanych kontroli nadzoru (F9)
 } SystemStats_t;
 
-/* --- ZASOBY GLOBALNE --- */
 extern SemaphoreHandle_t xConsoleMutex;
 extern SemaphoreHandle_t xPlantStateMutex;
 extern SemaphoreHandle_t xHistoryMutex;
@@ -100,7 +95,6 @@ extern volatile bool     g_cpuOverloadMode;
 extern volatile bool     g_sensorFreezeFault;
 extern atomic_int        g_lastKeyPressed;
 
-/* Funkcje współdzielone */
 void safe_printf(const char *format, ...);
 void print_heap_stats(const char *tag);
 

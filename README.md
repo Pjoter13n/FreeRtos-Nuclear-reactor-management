@@ -237,3 +237,6 @@ FreeRtos-Nuclear-reactor-management/
     ```
 * **Docker: Błąd pobierania obrazu lub `FreeRTOS-Kernel`**
   * Upewnij się, że Docker Desktop jest uruchomiony oraz masz aktywne połączenie z internetem podczas pierwszego wywołania `bash tools/freertos-container.sh build .`.
+
+## 10. Prezentacja Power Point
+  W pliku `Prezentacja_FreeRTOS_PWR.pptx` znajduje się prezentacja opisująca założenia projektu, efekty pracy oraz przykłady użycia.

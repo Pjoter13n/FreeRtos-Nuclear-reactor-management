@@ -5,6 +5,10 @@
 
 #include "plant_config.h"
 
+#if ( ENABLE_GUI == 1 )
+#include "../tasks/task_gui.h"
+#endif
+
 extern void main_blinky(void);
 
 static void *keyboard_input_thread(void *argument)
@@ -22,6 +26,15 @@ static void *keyboard_input_thread(void *argument)
 
     return NULL;
 }
+
+#if ( ENABLE_GUI == 1 )
+static void *rtos_thread(void *argument)
+{
+    (void)argument;
+    main_blinky();
+    return NULL;
+}
+#endif
 
 void vApplicationGetIdleTaskMemory(StaticTask_t **idleTaskTcb,
                                    StackType_t **idleTaskStack,
@@ -100,7 +113,60 @@ int main(void)
 
     (void)pthread_detach(keyboardThread);
     puts("Type an operator command followed by Enter.");
+
+#if ( ENABLE_GUI == 1 )
+    pthread_t freertosThread;
+    if (pthread_create(&freertosThread, NULL, rtos_thread, NULL) != 0)
+    {
+        fputs("Unable to start FreeRTOS thread.\n", stderr);
+        return EXIT_FAILURE;
+    }
+    (void)pthread_detach(freertosThread);
+
+    GuiPlantView_t view = {0};
+    Gui_InitWindow();
+
+    while (!Gui_ShouldClose())
+    {
+        view.coreTemp = g_plantState.coreTemp;
+        view.primaryPressure = g_plantState.primaryPressure;
+        view.coolantFlow = g_plantState.coolantFlow;
+        view.turbineRpm = g_plantState.turbineRpm;
+        view.genPowerMW = g_plantState.genPowerMW;
+        view.coolingOn = (g_plantState.coolingState == DEVICE_ON);
+        view.turbineOn = (g_plantState.turbineState == DEVICE_ON);
+        view.genOn = (g_plantState.genState == DEVICE_ON);
+        view.warningActive = g_plantState.warningActive;
+        view.alarmActive = g_plantState.alarmActive;
+        view.xenonPhase = g_plantState.xenonPhase;
+        view.controlRodPositionPct = g_plantState.controlRodPositionPct;
+        view.targetRodPositionPct = g_plantState.targetRodPositionPct;
+
+        view.generatedCount = g_stats.generatedCount;
+        view.queueDroppedCount = g_stats.queueDroppedCount;
+        view.alarmCount = g_stats.alarmCount;
+        view.lastAlarmLatencyMs = g_stats.lastAlarmLatencyMs;
+        view.maxJitterMs = g_stats.maxJitterMs;
+
+        int clickedKey = 0;
+        Gui_RenderFrame(&view, &clickedKey);
+        if (clickedKey == -1)
+        {
+            break;
+        }
+        if (clickedKey != 0)
+        {
+            atomic_store(&g_lastKeyPressed, clickedKey);
+        }
+    }
+
+    Gui_CloseWindow();
+    puts("\n[SYSTEM] Zamykanie symulacji z poziomu panelu GUI...");
+    fflush(stdout);
+    exit(0);
+#else
     main_blinky();
+#endif
 
     return EXIT_FAILURE;
 }

@@ -5,7 +5,7 @@
 #define ENABLE_GUI 1
 #endif
 
-#if ( ENABLE_GUI == 1 )
+#if (ENABLE_GUI == 1) && !defined(FREERTOS_LINUX)
 #include "../tasks/task_gui.h"
 #endif
 
@@ -76,18 +76,11 @@ void print_heap_stats(const char *tag)
                 (unsigned int)xPortGetFreeHeapSize(),
                 (unsigned int)xPortGetMinimumEverFreeHeapSize());
 }
-#if ( ENABLE_GUI == 1 )
+#if (ENABLE_GUI == 1) && !defined(FREERTOS_LINUX)
 static void vTaskGui(void *pvParameters)
 {
     (void)pvParameters;
     GuiPlantView_t view = {0};
-
-    if (!Gui_InitWindow())
-    {
-        safe_printf("[GUI] Nie udalo sie otworzyc okna; kontynuacja w trybie konsolowym.\n");
-        fflush(stdout);
-        vTaskDelete(NULL);
-    }
 
     while (!Gui_ShouldClose())
     {
@@ -110,11 +103,12 @@ static void vTaskGui(void *pvParameters)
             view.alarmCount = g_stats.alarmCount;
             view.lastAlarmLatencyMs = g_stats.lastAlarmLatencyMs;
             view.maxJitterMs = g_stats.maxJitterMs;
-
+            view.controlRodPositionPct = g_plantState.controlRodPositionPct;
+            view.targetRodPositionPct = g_plantState.targetRodPositionPct;
             xSemaphoreGive(xPlantStateMutex);
         }
 
-int clickedKey = 0;
+        int clickedKey = 0;
         Gui_RenderFrame(&view, &clickedKey);
         if (clickedKey == -1)
         {
@@ -125,7 +119,7 @@ int clickedKey = 0;
             atomic_store(&g_lastKeyPressed, clickedKey);
         }
 
-        vTaskDelay(pdMS_TO_TICKS(33)); 
+        vTaskDelay(pdMS_TO_TICKS(33));
     }
 
     Gui_CloseWindow();
@@ -134,7 +128,6 @@ int clickedKey = 0;
     exit(0);
 }
 #endif
-
 
 void main_blinky(void)
 {
@@ -149,7 +142,14 @@ void main_blinky(void)
     xAlarmSem = xSemaphoreCreateBinary();
     xWatchdogSem = xSemaphoreCreateBinary();
     xMeasQueue = xQueueCreate(MEAS_QUEUE_LENGTH, sizeof(Measurement_t));
-
+#if (ENABLE_GUI == 1) && !defined(FREERTOS_LINUX)
+    if (!Gui_InitWindow())
+    {
+        safe_printf("[GUI] Nie udalo sie otworzyc okna; kontynuacja w trybie konsolowym.\n");
+        fflush(stdout);
+        vTaskDelete(NULL);
+    }
+#endif
     xSupervisorTimer = xTimerCreate(
         "SupervisorTimer",
         pdMS_TO_TICKS(WATCHDOG_PERIOD_MS),
@@ -162,16 +162,16 @@ void main_blinky(void)
     BaseType_t s3 = xTaskCreate(vTaskDataLogger, "Logger", configMINIMAL_STACK_SIZE * 2, NULL, 3, &xLoggerHandle);
     BaseType_t s4 = xTaskCreate(vTaskWatchdogSupervisor, "Watchdog", configMINIMAL_STACK_SIZE * 2, NULL, 2, &xWatchdogHandle);
     BaseType_t s5 = xTaskCreate(vTaskOperatorUI, "OpUI", configMINIMAL_STACK_SIZE * 2, NULL, 1, &xUIHandle);
-    #if ( ENABLE_GUI == 1 )
+#if (ENABLE_GUI == 1) && !defined(FREERTOS_LINUX)
     BaseType_t s6 = xTaskCreate(vTaskGui, "GuiTask", configMINIMAL_STACK_SIZE * 8, NULL, 1, NULL);
-    #endif
+#endif
 
     if (!xConsoleMutex || !xPlantStateMutex || !xHistoryMutex || !xAlarmSem || !xWatchdogSem ||
         !xMeasQueue || !xSupervisorTimer ||
         s1 != pdPASS || s2 != pdPASS || s3 != pdPASS || s4 != pdPASS || s5 != pdPASS
-    #if ( ENABLE_GUI == 1 )
+#if (ENABLE_GUI == 1) && !defined(FREERTOS_LINUX)
         || s6 != pdPASS
-    #endif
+#endif
     )
     {
         printf("[CRITICAL ERROR] Nie udalo sie zaalokowac zasobow FreeRTOS! Zatrzymanie systemu.\n");
